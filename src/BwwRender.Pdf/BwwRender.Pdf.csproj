@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Description>Turns Verovio SVG pages into an A4 PDF with Svg.Skia, using the bundled Bitstream Vera fonts so output matches on every OS.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BwwRender\BwwRender.csproj" />
+    <PackageReference Include="Svg.Skia" Version="5.2.3" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.148.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Bitstream Vera Sans, see fonts/Vera-LICENSE.txt. Embedded so PDFs look the same on machines without fonts. -->
+    <EmbeddedResource Include="fonts\Vera.ttf" LogicalName="Vera.ttf" />
+    <EmbeddedResource Include="fonts\VeraBd.ttf" LogicalName="VeraBd.ttf" />
+    <None Include="fonts\Vera-LICENSE.txt" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>

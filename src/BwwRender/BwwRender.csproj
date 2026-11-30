@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Reads Bagpipe Music Writer (.bww) files: parser, bar check, note letters (DT/DS), playback timeline and MEI 5 output for Verovio. No dependencies.</Description>
+  </PropertyGroup>
+
+</Project>

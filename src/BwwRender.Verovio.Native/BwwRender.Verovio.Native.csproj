@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Nothing here is public: the in-process engraver is the internals of BwwRender.Verovio.Worker, so there is no package. -->
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- LibraryImport generates the P/Invoke marshalling code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Engraves BwwRender's MEI into SVG by calling Verovio's C API in-process (libverovio, LGPL-3.0, loaded as a separate, replaceable shared library; see native/README.md for building it). Internal to BwwRender.Verovio.Worker.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BwwRender\BwwRender.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BwwRender.Verovio.Worker" />
+    <InternalsVisibleTo Include="BwwRender.Tests" />
+  </ItemGroup>
+
+</Project>

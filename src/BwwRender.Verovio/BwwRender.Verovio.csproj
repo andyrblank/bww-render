@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Description>Engraves BwwRender's MEI into SVG with Verovio's native library (LGPL-3.0, loaded as a separate shared library) in a worker process per engraving: a crash or a hang ends only the worker.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BwwRender\BwwRender.csproj" />
+  </ItemGroup>
+
+</Project>

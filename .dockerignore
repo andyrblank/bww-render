@@ -1,0 +1,10 @@
+# When an application's Docker build uses this folder as a build context, send only the sources.
+**/bin/
+**/obj/
+.git/
+.vs/
+.vscode/
+.idea/
+**/.venv/
+**/__pycache__/
+**/node_modules/

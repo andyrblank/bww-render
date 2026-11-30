@@ -1,0 +1,12 @@
+* text=auto
+
+# Tune files keep their exact bytes: Bagpipe Music Writer saves Windows-1252, and the parity tables record file hashes.
+*.bww -text
+*.tsv text eol=lf
+*.json text eol=lf
+*.py text eol=lf
+*.sh text eol=lf
+
+*.ttf binary
+*.png binary
+*.pdf binary

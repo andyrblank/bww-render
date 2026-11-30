@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- A process per engraving, so start-up is most of its cost: publish it with Native AOT (-p:PublishAot=true and a
+         runtime identifier) for a single native executable that starts in milliseconds. The code is AOT-safe. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>The native engraving worker: one JSON request on stdin, Verovio's pages on stdout. Run by NativeWorkerEngraver.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BwwRender.Verovio.Native\BwwRender.Verovio.Native.csproj" />
+  </ItemGroup>
+
+</Project>

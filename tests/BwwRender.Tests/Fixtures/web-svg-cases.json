@@ -1,0 +1,66 @@
+[
+  {
+    "name": "plain svg without a label",
+    "svg": "<svg><g/></svg>",
+    "idPrefix": "m7-", "sourceId": 7, "layout": "desktop", "label": null,
+    "expected": "<svg class=\"kt-music kt-music--desktop\" data-music-source=\"7\" data-music-layout=\"desktop\"><g/></svg>"
+  },
+  {
+    "name": "label names the sheet and the verovio desc is dropped",
+    "svg": "<svg viewBox=\"0 0 1 1\"><desc>Engraved by Verovio 6.4.1[undefined]</desc><g class=\"staff\"/></svg>",
+    "idPrefix": "m7-", "sourceId": 7, "layout": "desktop", "label": "Scotland the Brave, sheet music with letters",
+    "expected": "<svg class=\"kt-music kt-music--desktop\" data-music-source=\"7\" data-music-layout=\"desktop\" role=\"img\" aria-label=\"Scotland the Brave, sheet music with letters\" viewBox=\"0 0 1 1\"><g class=\"staff\"/></svg>"
+  },
+  {
+    "name": "label is html-escaped",
+    "svg": "<svg><g/></svg>",
+    "idPrefix": "m7-", "sourceId": 7, "layout": "desktop", "label": "A \"<b>\" & tune",
+    "expected": "<svg class=\"kt-music kt-music--desktop\" data-music-source=\"7\" data-music-layout=\"desktop\" role=\"img\" aria-label=\"A &quot;&lt;b&gt;&quot; &amp; tune\"><g/></svg>"
+  },
+  {
+    "name": "ids, hrefs and url references get the prefix",
+    "svg": "<svg viewBox=\"0 0 10 10\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" id=\"c2g\"><defs><g id=\"E050-c2g\"><path d=\"M0 0\"/></g><clipPath id=\"clip1\"><rect/></clipPath></defs><g id=\"n1\" class=\"note\"><use xlink:href=\"#E050-c2g\" x=\"1\" y=\"2\"/><rect clip-path=\"url(#clip1)\"/></g></svg>",
+    "idPrefix": "m7p-", "sourceId": 7, "layout": "phone", "label": null,
+    "expected": "<svg class=\"kt-music kt-music--phone\" data-music-source=\"7\" data-music-layout=\"phone\" viewBox=\"0 0 10 10\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" id=\"m7p-c2g\"><defs><g id=\"m7p-E050-c2g\"><path d=\"M0 0\"/></g><clipPath id=\"m7p-clip1\"><rect/></clipPath></defs><g id=\"m7p-n1\" class=\"note\"><use xlink:href=\"#m7p-E050-c2g\" x=\"1\" y=\"2\"/><rect clip-path=\"url(#m7p-clip1)\"/></g></svg>"
+  },
+  {
+    "name": "style rules scoped to an id follow the prefixed id",
+    "svg": "<svg viewBox=\"0 0 1 1\" id=\"root1\"><defs><style type=\"text/css\">#root1 g.staff path {stroke:currentColor;}#root1 g.ending, #root1 g.reh {font-weight:bold;}</style></defs><g class=\"staff\"><path d=\"M0 0\"/></g></svg>",
+    "idPrefix": "m7-", "sourceId": 7, "layout": "desktop", "label": null,
+    "expected": "<svg class=\"kt-music kt-music--desktop\" data-music-source=\"7\" data-music-layout=\"desktop\" viewBox=\"0 0 1 1\" id=\"m7-root1\"><defs><style type=\"text/css\">#m7-root1 g.staff path {stroke:currentColor;}#m7-root1 g.ending, #m7-root1 g.reh {font-weight:bold;}</style></defs><g class=\"staff\"><path d=\"M0 0\"/></g></svg>"
+  },
+  {
+    "name": "style selectors that are not ids are left alone",
+    "svg": "<svg id=\"a\"><style>#a path {fill:#fff;}#zz {x:1}</style></svg>",
+    "idPrefix": "p-", "sourceId": 1, "layout": "desktop", "label": null,
+    "expected": "<svg class=\"kt-music kt-music--desktop\" data-music-source=\"1\" data-music-layout=\"desktop\" id=\"p-a\"><style>#p-a path {fill:#fff;}#zz {x:1}</style></svg>"
+  },
+  {
+    "name": "a byte order mark and surrounding whitespace are trimmed",
+    "svg": "﻿  <svg><g/></svg>\n",
+    "idPrefix": "m1-", "sourceId": 1, "layout": "desktop", "label": null,
+    "expected": "<svg class=\"kt-music kt-music--desktop\" data-music-source=\"1\" data-music-layout=\"desktop\"><g/></svg>"
+  },
+  {
+    "name": "escaped script text in a title is fine",
+    "svg": "<svg viewBox=\"0 0 1 1\"><text>&lt;script&gt;alert(1)&lt;/script&gt;</text></svg>",
+    "idPrefix": "m1-", "sourceId": 1, "layout": "desktop", "label": null,
+    "expected": "<svg class=\"kt-music kt-music--desktop\" data-music-source=\"1\" data-music-layout=\"desktop\" viewBox=\"0 0 1 1\"><text>&lt;script&gt;alert(1)&lt;/script&gt;</text></svg>"
+  },
+  {
+    "name": "the letters on in a word are not an event handler",
+    "svg": "<svg viewBox=\"0 0 1 1\"><text>Don't stop — one on one, selection=1</text></svg>",
+    "idPrefix": "m1-", "sourceId": 1, "layout": "desktop", "label": null,
+    "expected": "<svg class=\"kt-music kt-music--desktop\" data-music-source=\"1\" data-music-layout=\"desktop\" viewBox=\"0 0 1 1\"><text>Don't stop — one on one, selection=1</text></svg>"
+  },
+  { "name": "refused: script element", "svg": "<svg><script>alert(1)</script></svg>", "idPrefix": "m1-", "sourceId": 1, "layout": "desktop", "label": null, "expected": null },
+  { "name": "refused: script element in capitals", "svg": "<svg><SCRIPT src=\"x\"></SCRIPT></svg>", "idPrefix": "m1-", "sourceId": 1, "layout": "desktop", "label": null, "expected": null },
+  { "name": "refused: onload on the root", "svg": "<svg onload=\"alert(1)\"></svg>", "idPrefix": "m1-", "sourceId": 1, "layout": "desktop", "label": null, "expected": null },
+  { "name": "refused: onclick with single quotes", "svg": "<svg><rect onclick='x()'/></svg>", "idPrefix": "m1-", "sourceId": 1, "layout": "desktop", "label": null, "expected": null },
+  { "name": "refused: javascript url", "svg": "<svg><a href=\"javascript:alert(1)\"/></svg>", "idPrefix": "m1-", "sourceId": 1, "layout": "desktop", "label": null, "expected": null },
+  { "name": "refused: foreignObject", "svg": "<svg><foreignObject><div/></foreignObject></svg>", "idPrefix": "m1-", "sourceId": 1, "layout": "desktop", "label": null, "expected": null },
+  { "name": "refused: not an svg root", "svg": "<html><svg/></html>", "idPrefix": "m1-", "sourceId": 1, "layout": "desktop", "label": null, "expected": null },
+  { "name": "refused: empty text", "svg": "", "idPrefix": "m1-", "sourceId": 1, "layout": "desktop", "label": null, "expected": null },
+  { "name": "refused: element name only starts with svg", "svg": "<svgx><g/></svgx>", "idPrefix": "m1-", "sourceId": 1, "layout": "desktop", "label": null, "expected": null },
+  { "name": "refused: just the four characters", "svg": "<svg", "idPrefix": "m1-", "sourceId": 1, "layout": "desktop", "label": null, "expected": null }
+]

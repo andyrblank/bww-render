@@ -1,0 +1,27 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+artifacts/
+*.nupkg
+*.snupkg
+TestResults/
+
+# IDEs
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Build output
+build/
+dist/
+
+# Local outputs and secrets
+out/
+COVERAGE.md
+.env
+.env.*
+
+# Native Verovio builds (native/build-verovio.sh)
+native/out/

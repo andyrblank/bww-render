@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>bww-render</AssemblyName>
+    <RootNamespace>BwwRender.Cli</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>bww-render</ToolCommandName>
+    <PackageId>BwwRender.Cli</PackageId>
+    <Description>Command-line tool for Bagpipe Music Writer (.bww) files: engrave to SVG, PDF and MEI (with note letters for melody notes), check bars, and print note names.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BwwRender\BwwRender.csproj" />
+    <ProjectReference Include="..\BwwRender.Verovio\BwwRender.Verovio.csproj" />
+    <ProjectReference Include="..\BwwRender.Pdf\BwwRender.Pdf.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BwwRender.Tests" />
+  </ItemGroup>
+
+  <!-- The worker's build output (its .dll, .runtimeconfig.json, .deps.json and BwwRender.Verovio.Native.dll) goes next to the
+       CLI's own files in the build output and in the publish output, which is what 'dotnet pack' puts in the tool package.
+       VerovioLocator.WorkerPath is that folder's BwwRender.Verovio.Worker.dll. BwwRender.dll is the CLI's own copy. -->
+  <Target Name="IncludeEngravingWorker" BeforeTargets="AssignTargetPaths">
+    <MSBuild Projects="..\BwwRender.Verovio.Worker\BwwRender.Verovio.Worker.csproj" Targets="Build" Properties="Configuration=$(Configuration)" />
+    <MSBuild Projects="..\BwwRender.Verovio.Worker\BwwRender.Verovio.Worker.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" PropertyName="WorkerDll" />
+    </MSBuild>
+    <PropertyGroup>
+      <WorkerOutputDir>$([System.IO.Path]::GetDirectoryName($(WorkerDll)))</WorkerOutputDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <WorkerFile Include="$(WorkerOutputDir)\BwwRender.Verovio.*.dll;$(WorkerOutputDir)\BwwRender.Verovio.Worker.runtimeconfig.json;$(WorkerOutputDir)\BwwRender.Verovio.Worker.deps.json" />
+      <None Include="@(WorkerFile)" Pack="false" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+  <!-- SkiaSharp ships native debug symbols (about 90 MB per Windows runtime); the tool package doesn't need them. -->
+  <Target Name="DropNativeSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(Extension)' == '.pdb' and $([System.String]::Copy('%(RelativePath)').Replace('\', '/').StartsWith('runtimes/'))" />
+    </ItemGroup>
+  </Target>
+
+</Project>

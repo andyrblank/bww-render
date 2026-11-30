@@ -1,0 +1,11 @@
+Bagpipe Reader:1.0
+TuneTempo,60
+"Piobaireachd Test",(T,L,0,0,Times New Roman,16,700,0,0,18,0,0,0)
+"Piobaireachd",(Y,C,0,0,Times New Roman,14,400,0,0,18,0,0,0)
+"bww-render test",(M,R,0,0,Times New Roman,14,400,0,0,18,0,0,0)
+
+& sharpf sharpc 4_4 LA_4 edre E_4 dare E_4 darodo LA_4 ! tra LA_4 cadged D_4 fcadged D_4 echolg LG_4 !t
+
+& sharpf sharpc LA_4 pt E_4 pc E_4 pgrp LA_4 ! pdili LA_4 ptripla LA_4 pcmb B_4 din LA_4 !t
+
+& sharpf sharpc LA_4 phtla E_4 pl E_4 ptmb B_4 ! dili LA_4 crunl E_4 chedare E_4 lem LA_4 !I

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>bww-render in the browser</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; margin: 1rem auto; max-width: 70rem; padding: 0 1rem; }
+    #status { min-height: 1.5em; }
+    #problems { color: #8a1c1c; }
+    #sheet svg { width: 100%; height: auto; }
+    svg.kt-music--phone { display: none; }
+  </style>
+</head>
+<body>
+  <h1>Open a .bww</h1>
+  <p>The file is read on this computer; nothing is uploaded. The sheet is engraved here, with the note names above the notes.</p>
+  <input type="file" id="file" accept=".bww" data-open-file>
+  <p id="status" role="status" data-open-status>Choose a file.</p>
+  <ul id="problems" hidden></ul>
+  <section id="result" hidden>
+    <h2 id="title"></h2>
+    <div id="sheet" data-open-sheet></div>
+  </section>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

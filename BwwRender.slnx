@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BwwRender/BwwRender.csproj" />
+    <Project Path="src/BwwRender.Verovio/BwwRender.Verovio.csproj" />
+    <Project Path="src/BwwRender.Verovio.Native/BwwRender.Verovio.Native.csproj" />
+    <Project Path="src/BwwRender.Verovio.Worker/BwwRender.Verovio.Worker.csproj" />
+    <Project Path="src/BwwRender.Pdf/BwwRender.Pdf.csproj" />
+    <Project Path="src/BwwRender.Cli/BwwRender.Cli.csproj" />
+    <Project Path="src/BwwRender.Browser/BwwRender.Browser.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BwwRender.Tests/BwwRender.Tests.csproj" />
+  </Folder>
+</Solution>
