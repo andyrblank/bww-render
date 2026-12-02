@@ -176,6 +176,30 @@ public class MeiWriterTests
     }
 
     [Fact]
+    public void A_note_after_a_birl_gets_a_smaller_birl_text_above_its_letter()
+    {
+        var doc = Doc("& 4_4 brl C_4 D_4 !t");
+        var notes = doc.Descendants(Mei + "note").Where(n => n.Attribute("grace") is null).ToList();
+        var first = notes[0].Elements(Mei + "verse").ToList();
+        Assert.Equal(["birl", "C"], first.Select(v => v.Value)); // line 1 (outermost) is the birl, line 2 the letter
+        Assert.Equal(["1", "2"], first.Select(v => (string?)v.Attribute("n")));
+        Assert.All(first, v => Assert.Equal("above", (string?)v.Attribute("place")));
+        Assert.NotNull(first[0].Descendants(Mei + "rend").Single().Attribute("fontsize"));
+        Assert.Null(first[1].Descendants(Mei + "rend").Single().Attribute("fontsize"));
+        var second = notes[1].Elements(Mei + "verse").Single(); // not birled: its letter sits on the same line as the birled letter
+        Assert.Equal("D", second.Value);
+        Assert.Equal("2", (string?)second.Attribute("n"));
+    }
+
+    [Fact]
+    public void No_letters_variant_has_no_birl_text()
+    {
+        var doc = Doc("& 4_4 brl C_4 D_4 !t", new MeiOptions { Letters = false });
+        Assert.Empty(doc.Descendants(Mei + "verse"));
+        Assert.DoesNotContain("birl", doc.ToString());
+    }
+
+    [Fact]
     public void Tied_second_note_gets_its_own_letter()
     {
         var doc = Doc("& 4_4 ^ts F_2 F_4 ^te !t");

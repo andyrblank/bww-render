@@ -119,4 +119,39 @@ public class LettersTests
         Assert.Equal("F", Letters.For(notes[0]).Label);
         Assert.Equal("F", Letters.For(notes[1]).Label);
     }
+
+    [Theory]
+    [InlineData("brl")]
+    [InlineData("abr")]
+    [InlineData("gbr")]
+    [InlineData("tbr")]
+    public void A_note_after_each_birl_is_marked_birled_and_the_next_one_is_not(string birl)
+    {
+        var notes = BwwFixtures.Tune($"& 4_4 {birl} C_4 D_4 !t").Notes.ToList();
+        Assert.True(Letters.For(notes[0]).Birled);
+        Assert.Equal("C", Letters.For(notes[0]).Label);
+        Assert.False(Letters.For(notes[1]).Birled);
+    }
+
+    [Fact]
+    public void A_note_with_no_birl_is_not_marked() =>
+        Assert.False(Letters.For(BwwFixtures.Note("gg thrd D_4")).Birled);
+
+    [Fact]
+    public void Birl_does_not_change_the_DT_and_DS_rules()
+    {
+        var dt = Letters.For(BwwFixtures.Note("brl thrd D_4")); // LG LA LG LG D C: starts on LG, ends on C
+        Assert.Equal("DT", dt.Label);
+        Assert.True(dt.IsDEmbellishment);
+        Assert.True(dt.Birled);
+
+        var plain = Letters.For(BwwFixtures.Note("brl D_4")); // LG LA LG: no throw or strike
+        Assert.Equal("D", plain.Label);
+        Assert.False(plain.IsDEmbellishment);
+        Assert.True(plain.Birled);
+
+        var ds = Letters.For(BwwFixtures.Note("gbr gstd D_4")); // HG LA LG LA LG HG D LG: HG ... LG
+        Assert.Equal("DS", ds.Label);
+        Assert.True(ds.Birled);
+    }
 }

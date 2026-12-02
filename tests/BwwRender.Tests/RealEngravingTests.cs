@@ -47,6 +47,28 @@ public class RealEngravingTests
     }
 
     [NativeFact]
+    public async Task A_birled_note_shows_a_small_birl_above_its_letter_in_the_letters_variant_only()
+    {
+        var tune = BwwParser.Parse("& 4_4 brl C_4 D_4 E_4 F_4 !t").Tune;
+        var letters = MeiWriter.Write(tune, new MeiOptions { Letters = true, EncodedBreaks = true, Header = true });
+        var plain = MeiWriter.Write(tune, new MeiOptions { Letters = false, EncodedBreaks = true, Header = true });
+
+        var result = await WorkerTestEnvironment.Engraver().EngraveAsync(letters,
+        [
+            MusicLayouts.DesktopLayout(),
+            MusicLayouts.DesktopLayout() with { Name = MusicLayouts.PrintPlain, Mei = plain },
+        ]);
+
+        var withLetters = string.Concat(result.Pages[MusicLayouts.Desktop]);
+        Assert.Contains(">birl<", withLetters);
+        var ys = System.Text.RegularExpressions.Regex.Matches(withLetters, """<text x="\d+" y="(\d+)"[^>]*>(?:(?!</text>).)*?font-size="\d+px">(\w+)</tspan>""", System.Text.RegularExpressions.RegexOptions.Singleline)
+            .ToDictionary(m => m.Groups[2].Value, m => int.Parse(m.Groups[1].Value));
+        Assert.True(ys["birl"] < ys["C"], "the birl is above its letter");
+        Assert.Equal(ys["C"], ys["D"]); // all the letters stay level
+        Assert.DoesNotContain(">birl<", string.Concat(result.Pages[MusicLayouts.PrintPlain]));
+    }
+
+    [NativeFact]
     public async Task The_phone_layout_reflows_into_more_lines_than_the_desktop_layout()
     {
         var tune = BwwFixtures.Load("auld-lang-syne");

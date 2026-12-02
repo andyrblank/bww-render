@@ -53,6 +53,10 @@ public static class MeiWriter
     {
         // Open <beam>/<tuplet> elements, innermost last.
         private readonly List<string> _open = [];
+
+        // When any note is birled, every letter goes on the second line so that all the letters of the tune stay level and the
+        // small "birl" sits on the first line above its letter.
+        private readonly bool _tuneHasBirls = options.Letters && tune.Notes.Any(note => global::BwwRender.Letters.For(note).Birled);
         private bool _beamCloseDeferred;
 
         public void Write()
@@ -513,18 +517,33 @@ public static class MeiWriter
 
         private void WriteLetter(Letter letter)
         {
+            if (letter.Birled)
+            {
+                WriteVerse("1", Blue, "birl", small: true);
+            }
+
+            WriteVerse(_tuneHasBirls ? "2" : "1", letter.IsDEmbellishment ? Red : Blue, letter.Label, bold: letter.IsDEmbellishment);
+        }
+
+        private void WriteVerse(string n, string color, string text, bool bold = false, bool small = false)
+        {
             Start("verse");
-            w.WriteAttributeString("n", "1");
+            w.WriteAttributeString("n", n);
             w.WriteAttributeString("place", "above");
             Start("syl");
             Start("rend");
-            w.WriteAttributeString("color", letter.IsDEmbellishment ? Red : Blue);
-            if (letter.IsDEmbellishment)
+            w.WriteAttributeString("color", color);
+            if (bold)
             {
                 w.WriteAttributeString("fontweight", "bold");
             }
 
-            w.WriteString(letter.Label);
+            if (small)
+            {
+                w.WriteAttributeString("fontsize", "small");
+            }
+
+            w.WriteString(text);
             End();
             End();
             End();
