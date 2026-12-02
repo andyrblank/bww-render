@@ -34,6 +34,7 @@ public class BwwRealWorldTests(ITestOutputHelper output)
     {
         ["bww/amazing-grace.bww"] = (16, 34, "1EFF4B9156CCF44A"),
         ["bww/auld-lang-syne.bww"] = (11, 33, "D27438828B861CE1"),
+        ["bww/birls.bww"] = (4, 9, "6FBBF8BB354292AD"),
         ["bww/barren-rocks-of-aden.bww"] = (8, 24, "83BDD82F32484711"),
         ["bww/campbells-are-coming.bww"] = (10, 46, "00BF2AD4E2252C7B"),
         ["crosscheck/marks-test.bww"] = (10, 38, "83B46B00BA72DAE4"),

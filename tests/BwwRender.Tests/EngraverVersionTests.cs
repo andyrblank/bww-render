@@ -27,6 +27,9 @@ public class EngraverVersionTests
         // tune) was compared before and after the change (108 of 108 identical), so the version stays and the sheets
         // already engraved are not engraved again.
         ["2026-11-25.3"] = "1e8ece3b556a9b4e",
+        // The birl mark (D23): a small "birl" verse above the letter after brl, abr, gbr or tbr. The fixtures had no birl, so
+        // bww/birls.bww was added (it also changes what the old version would fingerprint to; old rows are history).
+        ["2026-12-02"] = "6725d9030960f981",
     };
 
     internal static IEnumerable<string> FingerprintFixtures() =>
