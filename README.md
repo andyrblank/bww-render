@@ -30,7 +30,7 @@ demo as `index.html?verovio=<url of that folder>`. Any static server will do if 
 
 | Piece | Package | What it does |
 |---|---|---|
-| Core | `BwwRender` | Parser (with line/column diagnostics), embellishment table, bar check, note letters, playback timeline (repeats and endings expanded), MEI 5 writer, Verovio layouts. No dependencies; trimmable. |
+| Core | `BwwRender` | Parser (with line/column diagnostics), embellishment table, bar check, note letters, playback timeline (repeats and endings expanded), MEI 5 writer, MusicXML 4.0 writer (`MusicXmlWriter`), Verovio layouts. No dependencies; trimmable. |
 | Engraving | `BwwRender.Verovio` | One engraver: `NativeWorkerEngraver` runs Verovio 6.4.1 (its C library, built with `native/build-verovio.sh`) in a worker process per call, so a crash or a hang ends only the worker. The worker is `BwwRender.Verovio.Worker`, a console program shipped with the CLI and built from `BwwRender.Verovio.Native`, which calls the library in its own process and is not public. See [native/README.md](native/README.md) for why and for the timings. |
 | PDF | `BwwRender.Pdf` | Draws the SVG pages onto A4 or US Letter PDF pages with Svg.Skia, using bundled fonts so every OS gives the same file. |
 | CLI | `BwwRender.Cli` | The `bww-render` dotnet tool (below). |
