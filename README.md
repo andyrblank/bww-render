@@ -8,7 +8,8 @@ gets its name printed above it, and gracenotes are never labelled.
 bww-render render tune.bww -o out/ --format svg,pdf,mei
 ```
 
-It is a .NET 10 library plus a command-line tool; the tool also speaks JSON (`check --json`, `letters --json`) for programs
+It is a .NET 10 library plus a command-line tool. It also converts MusicXML and Celtic Pipes scores into draft BWW.
+The tool speaks JSON (`check --json`, `letters --json`) for programs
 written in other languages. Engraving is done by [Verovio](https://www.verovio.org/) (LGPL-3.0), which bww-render
 loads as a separate native library, in a worker process of its own; see [NOTICE](NOTICE).
 
@@ -30,7 +31,7 @@ demo as `index.html?verovio=<url of that folder>`. Any static server will do if 
 
 | Piece | Package | What it does |
 |---|---|---|
-| Core | `BwwRender` | Parser (with line/column diagnostics), embellishment table, bar check, note letters, playback timeline (repeats and endings expanded), MEI 5 writer, MusicXML 4.0 writer (`MusicXmlWriter`), Verovio layouts. No dependencies; trimmable. |
+| Core | `BwwRender` | Parser (with line/column diagnostics), embellishment table, bar check, note letters, playback timeline (repeats and endings expanded), MEI 5 writer, MusicXML 4.0 writer (`MusicXmlWriter`), direct MusicXML/MXL/CEPX import (`MusicXmlImporter`), Verovio layouts. No dependencies; trimmable. |
 | Engraving | `BwwRender.Verovio` | One engraver: `NativeWorkerEngraver` runs Verovio 6.4.1 (its C library, built with `native/build-verovio.sh`) in a worker process per call, so a crash or a hang ends only the worker. The worker is `BwwRender.Verovio.Worker`, a console program shipped with the CLI and built from `BwwRender.Verovio.Native`, which calls the library in its own process and is not public. See [native/README.md](native/README.md) for why and for the timings. |
 | PDF | `BwwRender.Pdf` | Draws the SVG pages onto A4 or US Letter PDF pages with Svg.Skia, using bundled fonts so every OS gives the same file. |
 | CLI | `BwwRender.Cli` | The `bww-render` dotnet tool (below). |
@@ -68,6 +69,7 @@ bww-render render <file|folder> -o <dir> [--format svg,pdf,mei,timeline] [--lett
                   [--timeout <seconds>]
 bww-render check <file|folder> [--tsv <report.tsv>] [--json]
 bww-render letters <file> [--json]
+bww-render import <score.musicxml|score.mxl|score.cepx> -o <dir> [--allow-piobaireachd]
 bww-render tokens [--catalog <folder>] [--out <file>]
 bww-render coverage --catalog <folder> [--out <file>] [--workers <n>] [--verovio-data <folder>]
                        [--verovio-library <file>] [--timeout <seconds>]
@@ -90,6 +92,17 @@ bww-render --version
   Bar 4: HA   (repeat back)
   ```
 
+- `import` converts MusicXML (`.musicxml` or `.xml`), compressed MusicXML (`.mxl`) or a Celtic Pipes archive
+  (`.cepx`) directly to BWW. Each part gets a separate `<score>-part-01.bww` file, numbered in score order.
+  It reports per-part conversion warnings and bar-length findings to stderr. BWW parts hold one pipe melody
+  each, so additional voices and chord notes within a part are omitted. The importer uses the grace-note
+  pitches to match embellishments to canonical BWW tokens. Review the drafts before using them.
+  `--allow-piobaireachd` includes piobaireachd moves in grace-note matching. Import needs only .NET and
+  leaves existing output files in place. Exit code 0 means the parts were written, including drafts with
+  warnings. Exit code 1 means the input or output failed, and 2 indicates a usage error.
+
+  In .NET, `MusicXmlImporter.Convert(stream)` returns the parts in score order, with their IDs and display
+  names, BWW text, conversion warnings, and bar issues.
 - `tokens` writes the token tables of the format spec, [`docs/bww-tokens.json`](docs/bww-tokens.json), from the library's
   parser, `Letters` and `MeiWriter`; the spec repository publishes the same file, byte for byte. `--out` defaults to
   `docs/bww-tokens.json`. `--catalog <folder>` counts how often each embellishment is used in the `.bww` files under
