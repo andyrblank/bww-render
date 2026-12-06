@@ -183,6 +183,54 @@ public sealed class MusicXmlImporterTests
             && (w.Contains("empty", StringComparison.OrdinalIgnoreCase) || w.Contains("placeholder", StringComparison.OrdinalIgnoreCase)));
     }
 
+    [Theory]
+    [InlineData("strla", "strla", false)]
+    [InlineData("strb", "ag", true)]
+    public void Celtic_export_keeps_the_grace_token_only_when_the_marker_matches_the_written_pitch(
+        string markedCode, string expectedCode, bool warn)
+    {
+        var grace = $"""
+            <note><grace/><pitch><step>A</step><octave>4</octave></pitch><type>32nd</type>
+              <notations><other-notation>bww-code:{markedCode}</other-notation></notations></note>
+            """;
+        var part = Assert.Single(Convert(Score(grace + Note)).Parts);
+
+        Assert.Equal(expectedCode, Assert.Single(Assert.Single(Parse(part).Notes).EmbellishmentNames));
+        Assert.Equal(warn, part.Warnings.Any(w => w.Contains("did not match", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Celtic_explicit_footer_and_rights_survive_without_generated_page_number()
+    {
+        const string identification = """
+            <identification>
+              <rights>Copyright test</rights>
+              <encoding><software>CelticPipes 4</software></encoding>
+              <miscellaneous>
+                <miscellaneous-field name="footer-left-text">Source footer</miscellaneous-field>
+                <miscellaneous-field name="footer-centre-text">Page 1 of 1</miscellaneous-field>
+                <miscellaneous-field name="footer-right-text">Written with CelticPipes</miscellaneous-field>
+              </miscellaneous>
+            </identification>
+            """;
+        var part = Assert.Single(Convert(Score(identification: identification)).Parts);
+
+        Assert.Equal("Source footer", Parse(part).Footer);
+        Assert.Contains("\"Copyright test\",(F,L", part.Bww, StringComparison.Ordinal);
+        Assert.Contains("\"Source footer\",(F,L", part.Bww, StringComparison.Ordinal);
+        Assert.DoesNotContain("Page 1 of 1", part.Bww, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Celtic_four_keeps_each_title_line_and_the_final_title_is_used_by_bww()
+    {
+        const string identification = "<identification><encoding><software>CelticPipes 4</software></encoding></identification>";
+        var part = Assert.Single(Convert(Score(identification: identification, title: "hdp&#10;Evening march")).Parts);
+
+        Assert.Contains("\"hdp\",(T", part.Bww, StringComparison.Ordinal);
+        Assert.Equal("Evening march", Parse(part).Title);
+    }
+
     [Fact]
     public void Standard_musicxml_metadata_keeps_literal_plus_characters()
     {
@@ -239,6 +287,23 @@ public sealed class MusicXmlImporterTests
 
         Assert.Equal("First", Parse(part).Title);
         Assert.Contains(part.Warnings, w => w.Contains("Multiple score documents", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ConvertBook_preserves_all_scores_in_declared_order()
+    {
+        const string container = """
+            <container><rootfiles>
+              <rootfile full-path="z.xml"/><rootfile full-path="a.xml"/>
+            </rootfiles></container>
+            """;
+        using var input = Zip(("a.xml", Utf8(Score(title: "Second"))), ("z.xml", Utf8(Score(title: "First"))),
+            ("META-INF/container.xml", Utf8(container)));
+
+        var scores = MusicXmlImporter.ConvertBook(input);
+
+        Assert.Equal(["First", "Second"], scores.Select(s => Parse(Assert.Single(s.Parts)).Title));
+        Assert.All(scores, score => Assert.Empty(Assert.Single(score.Parts).Warnings));
     }
 
     [Fact]

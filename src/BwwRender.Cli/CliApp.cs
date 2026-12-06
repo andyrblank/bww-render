@@ -28,7 +28,7 @@ public static class CliApp
           bww-render letters <file> [--json]
               Prints the note names of every bar (G = Low G, A = Low A, HG/HA = High G/A, DT = D throw, DS = D strike).
               --json writes one JSON document (the letters per staff and bar) instead of text.
-          bww-render import <score.musicxml|score.mxl|score.cepx> -o <dir> [--allow-piobaireachd]
+          bww-render import <score.musicxml|score.mxl|score.cepx> -o <dir> [--allow-piobaireachd] [--all-scores]
               Converts a score into one draft .bww file per part. Writes conversion and bar-check warnings to stderr.
           bww-render tokens [--catalog <dir>] [--out <file>]
               Writes the token tables of the BWW format spec (default docs/bww-tokens.json). --catalog <dir> counts how often

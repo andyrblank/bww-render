@@ -19,10 +19,26 @@ public static partial class MusicXmlImporter
     /// <summary>Reads one score, leaves the input stream open and throws <see cref="InvalidDataException"/> for unreadable scores.</summary>
     public static MusicXmlImportResult Convert(Stream input, MusicXmlImportOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(input);
+        var settings = CheckOptions(options);
+        return ConvertDocument(MusicXmlInput.Read(input), settings);
+    }
+
+    /// <summary>Reads every declared score in a MusicXML or CEPX book, in archive order, leaving the input stream open.</summary>
+    public static IReadOnlyList<MusicXmlImportResult> ConvertBook(Stream input, MusicXmlImportOptions? options = null)
+    {
+        var settings = CheckOptions(options);
+        return MusicXmlInput.ReadAll(input).Select(document => ConvertDocument(document, settings)).ToArray();
+    }
+
+    private static MusicXmlImportOptions CheckOptions(MusicXmlImportOptions? options)
+    {
         options ??= new();
         ArgumentOutOfRangeException.ThrowIfNegative(options.BarsPerSystem);
-        var document = MusicXmlInput.Read(input);
+        return options;
+    }
+
+    private static MusicXmlImportResult ConvertDocument(XDocument document, MusicXmlImportOptions options)
+    {
         var root = document.Root!;
         var metadata = ReadMetadata(root);
         var parts = ReadParts(root, metadata.IsCelticPipes);
@@ -33,7 +49,9 @@ public static partial class MusicXmlImporter
 
     private sealed record Part(string Id, string Name, IReadOnlyList<Measure> Measures);
     private sealed record Measure(XElement Body, string Number, bool BreakBefore);
-    private sealed record Metadata(string Title, string Composer, string Style, int? Tempo, IReadOnlyList<string> Footer, bool IsCelticPipes);
+    private sealed record FooterLine(string Text, char Alignment);
+    private sealed record Metadata(IReadOnlyList<string> Titles, string Composer, string Style, int? Tempo,
+        IReadOnlyList<string> Footer, IReadOnlyList<FooterLine> PositionedFooters, bool IsCelticPipes);
 
     private static List<Part> ReadParts(XElement root, bool decodeCelticText)
     {
@@ -96,9 +114,10 @@ public static partial class MusicXmlImporter
     {
         var identification = Element(root, "identification");
         var fields = Children(Element(identification, "miscellaneous"), "miscellaneous-field").ToList();
+        var software = Children(Element(identification, "encoding"), "software").Select(x => x.Value.Trim()).ToArray();
+        var isCelticPipes4 = software.Any(x => x.StartsWith("CelticPipes 4", StringComparison.OrdinalIgnoreCase));
         var isCelticPipes = fields.Any(x => Attribute(x, "name") == "music-style")
-            || Children(Element(identification, "encoding"), "software")
-                .Any(x => x.Value.TrimStart().StartsWith("CelticPipes", StringComparison.OrdinalIgnoreCase));
+            || software.Any(x => x.StartsWith("CelticPipes", StringComparison.OrdinalIgnoreCase));
         string Text(string? value) => MetadataText(value, isCelticPipes);
         var title = Lines(Text(Value(Element(root, "work"), "work-title") is { Length: > 0 } work
             ? work : Value(root, "movement-title")));
@@ -115,13 +134,32 @@ public static partial class MusicXmlImporter
             style = style[..match.Index].TrimEnd();
         }
 
-        var footer = title.Skip(1).Concat(composer.Skip(1))
-            .Concat(Children(identification, "rights").SelectMany(x => Lines(Text(x.Value)))).ToArray();
-        return new(title.FirstOrDefault() ?? "", composer.FirstOrDefault() ?? "", style, tempo, footer, isCelticPipes);
+        var positioned = new List<FooterLine>();
+        if (isCelticPipes)
+        {
+            foreach (var (field, align) in new[] { ("right", 'R'), ("centre", 'C'), ("left", 'L') })
+            {
+                var text = string.Join(' ', Lines(Field($"footer-{field}-text")).Where(line => !CelticFooterBoilerplate().IsMatch(line)));
+                if (text.Length > 0) positioned.Add(new(text, align));
+            }
+        }
+
+        // Celtic Pipes 4 catalog exports can pack several BWW title lines into one XML field.
+        var titles = isCelticPipes4 ? title : title.Take(1).ToArray();
+        var footer = title.Skip(titles.Length).Concat(composer.Skip(1))
+            .Concat(Children(identification, "rights").SelectMany(x => Lines(Text(x.Value)))
+                .Where(line => !isCelticPipes || !CelticFooterBoilerplate().IsMatch(line))
+                .Where(line => positioned.All(item => item.Text != line)));
+        return new(titles, composer.FirstOrDefault() ?? "", style, tempo,
+            footer.Distinct(StringComparer.Ordinal).ToArray(), positioned, isCelticPipes);
     }
 
     [GeneratedRegex(@"\s+(\d{2,3})\s*(?:bpm)?$|(?<=\D)(\d{2,3})\s*bpm$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex StyleTempo();
+
+    [GeneratedRegex(@"^(?:Page\s+\d+\s+of\s+\d+|Written with CelticPipes(?:\s*\((?:https?://)?(?:www\.)?celticpipes\.(?:net|com)/?\))?)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CelticFooterBoilerplate();
 
     private static string MetadataText(string? value, bool decodeCelticText)
     {
@@ -146,13 +184,13 @@ public static partial class MusicXmlImporter
             ? number : 0;
     private static string Num(int value) => value.ToString(CultureInfo.InvariantCulture);
 
-    private static void Header(StringBuilder bww, string value, char type)
+    private static void Header(StringBuilder bww, string value, char type, char alignment = 'L')
     {
         if (value.Length == 0) return;
         // Quotes delimit a BWW text item. Curly quotes keep the text readable through the BWW parser.
         var clean = string.Join(' ', Lines(value)).Replace('"', '”');
         if (clean.Length > 500)
             clean = clean[..(char.IsHighSurrogate(clean[499]) ? 499 : 500)];
-        bww.Append('"').Append(clean).Append("\",(").Append(type).Append(",L,0,0,Times New Roman,14,400,0,0,0,0,0,0)\n");
+        bww.Append('"').Append(clean).Append("\",(").Append(type).Append(',').Append(alignment).Append(",0,0,Times New Roman,14,400,0,0,0,0,0,0)\n");
     }
 }

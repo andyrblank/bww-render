@@ -7,13 +7,14 @@ namespace BwwRender.Cli;
 /// <summary><c>import</c>: convert a MusicXML score into one draft .bww file per part.</summary>
 internal static class ImportCommand
 {
-    internal sealed record Options(string Input, string Output, bool AllowPiobaireachd);
+    internal sealed record Options(string Input, string Output, bool AllowPiobaireachd, bool AllScores);
 
     internal static Options Parse(string[] args)
     {
         string? input = null;
         string? output = null;
         var allowPiobaireachd = false;
+        var allScores = false;
         for (var i = 0; i < args.Length; i++)
         {
             var arg = args[i];
@@ -23,6 +24,9 @@ internal static class ImportCommand
                     output = CliApp.Value(args, ref i);
                     if (string.IsNullOrWhiteSpace(output) || output.StartsWith('-'))
                         throw new UsageException("'-o' needs an output directory.");
+                    break;
+                case "--all-scores":
+                    allScores = true;
                     break;
                 case "--allow-piobaireachd":
                     allowPiobaireachd = true;
@@ -37,7 +41,7 @@ internal static class ImportCommand
 
         if (input is null || output is null)
             throw new UsageException("import needs one score file and '-o <dir>'.");
-        return new Options(input, output, allowPiobaireachd);
+        return new Options(input, output, allowPiobaireachd, allScores);
     }
 
     internal static int Run(Options options, TextWriter output, TextWriter error, CancellationToken ct)
@@ -45,19 +49,24 @@ internal static class ImportCommand
         try
         {
             ct.ThrowIfCancellationRequested();
-            MusicXmlImportResult result;
-            using (var input = File.OpenRead(options.Input))
-                result = MusicXmlImporter.Convert(input, new MusicXmlImportOptions(AllowPiobaireachd: options.AllowPiobaireachd));
+            var importOptions = new MusicXmlImportOptions(AllowPiobaireachd: options.AllowPiobaireachd);
+            using var input = File.OpenRead(options.Input);
+            IReadOnlyList<MusicXmlImportResult> scores = options.AllScores
+                ? MusicXmlImporter.ConvertBook(input, importOptions) : [MusicXmlImporter.Convert(input, importOptions)];
 
             var stem = SafeStem(options.Input);
-            var paths = result.Parts.Select((_, i) => Path.Combine(options.Output,
-                $"{stem}-part-{(i + 1).ToString("00", CultureInfo.InvariantCulture)}.bww")).ToArray();
-
-            WriteParts(paths, result.Parts, error, ct);
+            var files = scores.SelectMany((score, scoreIndex) => score.Parts.Select((part, partIndex) =>
+            {
+                var prefix = scores.Count == 1 ? stem : $"{stem}-score-{Number(scoreIndex)}";
+                var path = Path.Combine(options.Output, $"{prefix}-part-{Number(partIndex)}.bww");
+                return (Path: path, Part: part);
+            })).ToArray();
+            var paths = files.Select(file => file.Path).ToArray();
+            WriteParts(paths, files.Select(file => file.Part).ToArray(), error, ct);
 
             for (var i = 0; i < paths.Length; i++)
             {
-                var part = result.Parts[i];
+                var part = files[i].Part;
                 output.WriteLine($"{paths[i]} ({part.Name})");
                 var label = $"{Path.GetFileName(paths[i])} ({part.Name})";
                 foreach (var warning in part.Warnings)
@@ -108,6 +117,8 @@ internal static class ImportCommand
             throw;
         }
     }
+
+    private static string Number(int index) => (index + 1).ToString("00", CultureInfo.InvariantCulture);
 
     private static string SafeStem(string input)
     {

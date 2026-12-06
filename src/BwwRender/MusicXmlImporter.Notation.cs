@@ -176,7 +176,7 @@ public static partial class MusicXmlImporter
             return true;
         }
 
-        private static void WriteEvents(List<string> tokens, IEnumerable<Event> events, bool allowPiobaireachd)
+        private void WriteEvents(List<string> tokens, IEnumerable<Event> events, bool allowPiobaireachd)
         {
             Tuplet? open = null;
             void CloseTuplet()
@@ -205,7 +205,7 @@ public static partial class MusicXmlImporter
                         }
                         if (note.OpenLink) tokens.Add("^ts");
                         if (note.Accidental is not null) tokens.Add(note.Accidental);
-                        tokens.AddRange(EncodeGraces(note.Graces, allowPiobaireachd));
+                        tokens.AddRange(EncodeGraces(note, allowPiobaireachd));
                         tokens.Add(note.Pitch + (note.Value >= 8 ? note.Beam : "") + "_" + Num(note.Value));
                         if (note.Dots > 0) tokens.Add(new string('\'', note.Dots) + note.Pitch.ToLowerInvariant());
                         if (note.Fermata) tokens.Add("fermat" + note.Pitch.ToLowerInvariant());
@@ -232,24 +232,44 @@ public static partial class MusicXmlImporter
             .OrderByDescending(group => group.Pitches.Count).ToLookup(group => group.Pitches[0], StringComparer.Ordinal);
     }
 
-    private static IEnumerable<string> EncodeGraces(string[] graces, bool allowPiobaireachd)
+    private sealed partial class PartConverter
     {
-        var table = allowPiobaireachd ? AllGraces : LightGraces;
-        for (var start = 0; start < graces.Length;)
+        private IEnumerable<string> EncodeGraces(Note note, bool allowPiobaireachd)
         {
-            // Stable longest match against the library's token table. Aliases share a pitch sequence.
-            var match = table[graces[start]].FirstOrDefault(group => Matches(group.Pitches, graces, start));
-            if (match is null) throw new InvalidDataException($"No BWW grace note exists for {graces[start]}.");
-            yield return match.Token;
-            start += match.Pitches.Count;
-        }
-    }
+            var graces = note.Graces;
+            var table = allowPiobaireachd ? AllGraces : LightGraces;
+            for (var start = 0; start < graces.Length;)
+            {
+                var grace = graces[start];
+                if (grace.Code is { } code)
+                {
+                    // Celtic Pipes 4 writes the original token on each grace in a group.
+                    if (Embellishments.TryGet(code, out var pitches) && pitches.Count > 0
+                        && Matches(pitches, graces, start, code))
+                    {
+                        yield return code;
+                        start += pitches.Count;
+                        continue;
+                    }
+                    Warn(note.Bar, $"BWW ornament '{code}' did not match the written graces. Used the pitches to infer a token.");
+                }
 
-    private static bool Matches(IReadOnlyList<string> pattern, string[] pitches, int start)
-    {
-        if (pattern.Count > pitches.Length - start) return false;
-        for (var offset = 0; offset < pattern.Count; offset++)
-            if (pattern[offset] != pitches[start + offset]) return false;
-        return true;
+                var match = table[grace.Pitch].FirstOrDefault(group => Matches(group.Pitches, graces, start, grace.Code));
+                if (match is null) throw new InvalidDataException($"No BWW grace note exists for {grace.Pitch}.");
+                yield return match.Token;
+                start += match.Pitches.Count;
+            }
+        }
+
+        private static bool Matches(IReadOnlyList<string> pattern, GraceNote[] notes, int start, string? code)
+        {
+            if (pattern.Count > notes.Length - start) return false;
+            for (var offset = 0; offset < pattern.Count; offset++)
+            {
+                var grace = notes[start + offset];
+                if (pattern[offset] != grace.Pitch || grace.Code is not null && grace.Code != code) return false;
+            }
+            return true;
+        }
     }
 }

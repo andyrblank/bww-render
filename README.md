@@ -69,7 +69,7 @@ bww-render render <file|folder> -o <dir> [--format svg,pdf,mei,timeline] [--lett
                   [--timeout <seconds>]
 bww-render check <file|folder> [--tsv <report.tsv>] [--json]
 bww-render letters <file> [--json]
-bww-render import <score.musicxml|score.mxl|score.cepx> -o <dir> [--allow-piobaireachd]
+bww-render import <score.musicxml|score.mxl|score.cepx> -o <dir> [--allow-piobaireachd] [--all-scores]
 bww-render tokens [--catalog <folder>] [--out <file>]
 bww-render coverage --catalog <folder> [--out <file>] [--workers <n>] [--verovio-data <folder>]
                        [--verovio-library <file>] [--timeout <seconds>]
@@ -95,14 +95,17 @@ bww-render --version
 - `import` converts MusicXML (`.musicxml` or `.xml`), compressed MusicXML (`.mxl`) or a Celtic Pipes archive
   (`.cepx`) directly to BWW. Each part gets a separate `<score>-part-01.bww` file, numbered in score order.
   It reports per-part conversion warnings and bar-length findings to stderr. BWW parts hold one pipe melody
-  each, so additional voices and chord notes within a part are omitted. The importer uses the grace-note
-  pitches to match embellishments to canonical BWW tokens. Review the drafts before using them.
+  each, so additional voices and chord notes within a part are omitted. The importer keeps embedded
+  Celtic Pipes embellishment codes when they agree with the pitches and matches other grace groups by pitch.
+  By default it reads the first score from a book and warns that other scores are available.
+  Use `--all-scores` to read each score in the archive's order and write numbered
+  `<book>-score-01-part-01.bww` files for a multi-score book. Review the drafts before using them.
   `--allow-piobaireachd` includes piobaireachd moves in grace-note matching. Import needs only .NET and
   leaves existing output files in place. Exit code 0 means the parts were written, including drafts with
   warnings. Exit code 1 means the input or output failed, and 2 indicates a usage error.
 
   In .NET, `MusicXmlImporter.Convert(stream)` returns the parts in score order, with their IDs and display
-  names, BWW text, conversion warnings, and bar issues.
+  names, BWW text, conversion warnings, and bar issues. Use `MusicXmlImporter.ConvertBook(stream)` for all scores.
 - `tokens` writes the token tables of the format spec, [`docs/bww-tokens.json`](docs/bww-tokens.json), from the library's
   parser, `Letters` and `MeiWriter`; the spec repository publishes the same file, byte for byte. `--out` defaults to
   `docs/bww-tokens.json`. `--catalog <folder>` counts how often each embellishment is used in the `.bww` files under

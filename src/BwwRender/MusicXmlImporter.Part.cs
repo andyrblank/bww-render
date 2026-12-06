@@ -17,7 +17,8 @@ public static partial class MusicXmlImporter
         private bool _warnedOtherVoice;
         private readonly (string Voice, string Staff) _voice = PrimaryVoice(part);
         private bool _startRepeat, _breakBefore;
-        private string? _startEnding;
+        private string? _startEnding, _startMeter;
+        private readonly bool _celticPipes4 = IsCelticPipes4(part);
 
         public MusicXmlImportedPart Convert()
         {
@@ -56,13 +57,16 @@ public static partial class MusicXmlImporter
         private Bar? ReadBar(Measure measure)
         {
             var bar = new Bar(measure with { BreakBefore = measure.BreakBefore || _breakBefore })
-                { RepeatStart = _startRepeat, Ending = _startEnding };
+                { RepeatStart = _startRepeat, Ending = _startEnding, Meter = _startMeter };
             _breakBefore = false;
             _startRepeat = false;
             _startEnding = null;
-            var graces = new List<string>();
+            _startMeter = null;
+            var graces = new List<GraceNote>();
             var backedUp = false;
             var countedEvents = 0;
+            var firstGraceIndex = 0;
+            var positions = _celticPipes4 ? new List<XmlNotePosition>() : null;
             foreach (var child in measure.Body.Elements().Where(e => e.Name.Namespace == measure.Body.Name.Namespace))
             {
                 switch (child.Name.LocalName)
@@ -103,19 +107,25 @@ public static partial class MusicXmlImporter
                             Warn(bar, "Skipped a chord note because a BWW part is monophonic.");
                             break;
                         }
+                        var isGrace = Element(child, "grace") is not null;
+                        if (isGrace && graces.Count == 0) firstGraceIndex = countedEvents;
+                        var firstNote = graces.Count == 0 ? countedEvents : firstGraceIndex;
+                        var eventStart = bar.Events.Count;
                         ReadNote(child, bar, graces);
+                        if (!isGrace && eventStart < bar.Events.Count)
+                            positions?.Add(new XmlNotePosition(firstNote, countedEvents, eventStart, bar.Events.Count));
                         break;
                 }
             }
             if (graces.Count > 0) Warn(bar, "Dropped trailing grace notes without a melody note.");
             if (!bar.Events.Any(e => e is Note or Rest))
             {
-                if (metadata.IsCelticPipes && bar.Events.Count == 0 && bar.Meter is null && bar.Right == "!"
-                    && !bar.RepeatStart && bar.Ending is null && !bar.CloseEnding)
+                if (metadata.IsCelticPipes && bar.Events.Count == 0
+                    && (IsEmptyCelticLayoutBar(bar) || bar.Meter is null && bar.Right == "!"
+                        && !bar.RepeatStart && bar.Ending is null && !bar.CloseEnding))
                 {
                     // Celtic Pipes uses empty measures for layout. Explicit rests and timed forwards still sound.
-                    Warn(bar, "Skipped an empty Celtic Pipes layout measure.");
-                    _breakBefore = bar.Input.BreakBefore;
+                    CarryLayoutBarControls(bar);
                     return null;
                 }
                 Warn(bar, "An empty measure was represented by a full-bar rest.");
@@ -123,6 +133,7 @@ public static partial class MusicXmlImporter
             }
             bar.ActiveMeter = _meter;
             ApplyBeams(bar);
+            if (positions is not null) RestoreCelticEndings(bar, positions);
             return bar;
         }
 
@@ -168,10 +179,19 @@ public static partial class MusicXmlImporter
             var left = Attribute(element, "location") == "left";
             var style = Value(element, "bar-style");
             if (!left)
-                bar.Right = style switch { "light-heavy" => "!I", "light-light" or "heavy-heavy" => "!!", _ => bar.Right };
+                bar.Right = style switch
+                {
+                    // Celtic Pipes 4 exports BWW section endings with a light-light right barline.
+                    "light-light" when _celticPipes4 => "!I",
+                    "light-heavy" => "!I",
+                    "light-light" or "heavy-heavy" => "!!",
+                    _ => bar.Right,
+                };
 
             switch (Attribute(Element(element, "repeat"), "direction"))
             {
+                // Celtic Pipes 4 writes a bare BWW I! as a heavy-light left barline.
+                case "" when _celticPipes4 && left && style == "heavy-light":
                 case "forward" when left: bar.RepeatStart = true; break;
                 case "forward": _startRepeat = true; break;
                 case "backward" when left && _bars.Count > 0: _bars[^1].Right = "''!I"; break;
@@ -259,7 +279,7 @@ public static partial class MusicXmlImporter
         private static decimal? Positive(decimal amount) => amount is > 0 and <= 1_000_000_000m ? amount : null;
         private decimal Duration(XElement note) => (Positive(Decimal(Value(note, "duration"))) ?? 0) / _divisions;
 
-        private void ReadNote(XElement element, Bar bar, List<string> graces)
+        private void ReadNote(XElement element, Bar bar, List<GraceNote> graces)
         {
             var rest = Element(element, "rest");
             var grace = Element(element, "grace") is not null;
@@ -290,7 +310,9 @@ public static partial class MusicXmlImporter
             }
             if (grace)
             {
-                graces.Add(pitch);
+                var code = Children(Element(element, "notations"), "other-notation")
+                    .Select(n => n.Value.Trim()).FirstOrDefault(n => n.StartsWith("bww-code:", StringComparison.Ordinal));
+                graces.Add(new GraceNote(pitch, code is null ? null : code["bww-code:".Length..].Trim()));
                 return;
             }
 
@@ -361,7 +383,7 @@ public static partial class MusicXmlImporter
             return null;
         }
 
-        private void AddRest(Bar bar, decimal quarters, List<string> graces)
+        private void AddRest(Bar bar, decimal quarters, List<GraceNote> graces)
         {
             if (graces.Count > 0)
             {
@@ -396,11 +418,12 @@ public static partial class MusicXmlImporter
         private string Write()
         {
             var bww = new StringBuilder("Bagpipe Reader:1.0\n");
-            Header(bww, metadata.Title, 'T');
+            foreach (var title in metadata.Titles) Header(bww, title, 'T');
             Header(bww, metadata.Style, 'Y');
             Header(bww, metadata.Composer, 'M');
             var footer = multiPart ? new[] { $"Part: {part.Name}" }.Concat(metadata.Footer) : metadata.Footer;
             Header(bww, string.Join(" | ", footer), 'F');
+            foreach (var line in metadata.PositionedFooters) Header(bww, line.Text, 'F', line.Alignment);
             if ((_tempo ?? metadata.Tempo) is { } tempo)
                 bww.Append("TuneTempo,").Append(Num(tempo)).Append('\n');
 
@@ -444,13 +467,13 @@ public static partial class MusicXmlImporter
         private sealed class Rest(int value) : Event { public int Value { get; } = value; }
         private sealed class Direction(string token) : Event { public string Token { get; } = token; }
 
-        private sealed class Note(string pitch, int value, int dots, Tuplet? tuplet, string[] graces, Bar bar) : Event
+        private sealed class Note(string pitch, int value, int dots, Tuplet? tuplet, GraceNote[] graces, Bar bar) : Event
         {
             public string Pitch { get; } = pitch;
             public int Value { get; } = value;
             public int Dots { get; } = dots;
             public Tuplet? Tuplet { get; } = tuplet;
-            public string[] Graces { get; } = graces;
+            public GraceNote[] Graces { get; } = graces;
             public Bar Bar { get; } = bar;
             public string Beam { get; set; } = "";
             public string? Accidental { get; init; }
@@ -464,6 +487,8 @@ public static partial class MusicXmlImporter
             public bool OpenLink { get; set; }
             public bool CloseLink { get; set; }
         }
+
+        private sealed record GraceNote(string Pitch, string? Code);
 
         private sealed record Tuplet(int Actual, int Normal)
         {

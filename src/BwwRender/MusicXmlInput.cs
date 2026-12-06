@@ -22,16 +22,24 @@ internal static partial class MusicXmlInput
     /// Limit input and individual expanded entries to 32 MiB, all expanded reads to 64 MiB and archive nesting to two levels
     /// inside the outer archive. DTDs are ignored, so normal MusicXML declarations can be read without network access.
     /// </summary>
-    public static XDocument Read(Stream input)
+    public static XDocument Read(Stream input) => ReadInput(input, allScores: false)[0];
+
+    /// <summary>
+    /// Reads scores in container order, or by extension priority and filename if no declarations can be read.
+    /// All scores share the input and expansion limits. The caller owns the input stream.
+    /// </summary>
+    internal static IReadOnlyList<XDocument> ReadAll(Stream input) => ReadInput(input, allScores: true);
+
+    private static IReadOnlyList<XDocument> ReadInput(Stream input, bool allScores)
     {
         ArgumentNullException.ThrowIfNull(input);
         using var data = ReadBounded(input, MaxInputBytes, "The MusicXML input exceeds 32 MiB.");
         if (data.Length == 0) throw new InvalidDataException("The MusicXML input is empty.");
         var remaining = MaxExpandedBytes;
-        return IsZip(data) ? ReadArchive(data, 0, ref remaining) : ReadScore(data);
+        return IsZip(data) ? ReadArchive(data, 0, ref remaining, allScores) : [ReadScore(data)];
     }
 
-    private static XDocument ReadArchive(MemoryStream data, int depth, ref int remaining)
+    private static IReadOnlyList<XDocument> ReadArchive(MemoryStream data, int depth, ref int remaining, bool allScores)
     {
         using var archive = new ZipArchive(data, ZipArchiveMode.Read, leaveOpen: true);
         var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
@@ -51,16 +59,20 @@ internal static partial class MusicXmlInput
         }
 
         List<ZipArchiveEntry> declared = [];
+        var missingRoots = new List<string>();
         if (FindEntry(ContainerPath) is { } container)
         {
             using var manifest = ReadEntry(container, ref remaining);
-            declared = ReadRoots(manifest)
-                .Where(root => root.MediaType.Length == 0 || root.MediaType.Contains("musicxml", StringComparison.OrdinalIgnoreCase)
-                    || ScoreExtensionOrder(root.Path) < int.MaxValue)
-                .Select(root => FindEntry(root.Path))
-                .OfType<ZipArchiveEntry>()
-                .Distinct()
-                .ToList();
+            foreach (var root in ReadRoots(manifest).Distinct())
+            {
+                if (root.MediaType.Length > 0 && !root.MediaType.Contains("musicxml", StringComparison.OrdinalIgnoreCase)
+                    && ScoreExtensionOrder(root.Path) == int.MaxValue)
+                    continue;
+                if (FindEntry(root.Path) is { } entry)
+                    declared.Add(entry);
+                else
+                    missingRoots.Add(root.Path);
+            }
         }
 
         var fallback = entries
@@ -71,32 +83,58 @@ internal static partial class MusicXmlInput
             .ThenBy(candidate => candidate.Value.FullName, StringComparer.Ordinal)
             .Select(candidate => candidate.Value);
 
+        var declarations = declared.ToHashSet();
+        var scores = new List<XDocument>();
+        var unreadableRoots = new List<string>();
+        var foundDeclaredScore = false;
         InvalidDataException? firstProblem = null;
         foreach (var entry in declared.Concat(fallback).Distinct())
         {
+            var isDeclared = declarations.Contains(entry);
+            if (!isDeclared && foundDeclaredScore) break;
+
             using var candidate = ReadEntry(entry, ref remaining);
             try
             {
-                XDocument score;
+                IReadOnlyList<XDocument> imported;
                 if (IsZip(candidate))
                 {
                     if (depth == MaxNestedArchives)
                         throw new InvalidDataException("The MusicXML archive contains too many nested archives.");
-                    score = ReadArchive(candidate, depth + 1, ref remaining);
+                    imported = ReadArchive(candidate, depth + 1, ref remaining, allScores);
                 }
                 else
                 {
-                    score = ReadScore(candidate);
+                    imported = [ReadScore(candidate)];
                 }
 
-                if (declared.Count > 1)
-                    score.AddAnnotation($"Multiple score documents are declared in the archive. Imported '{entry.FullName}' only.");
-                return score;
+                if (!allScores)
+                {
+                    if (declarations.Count > 1)
+                        imported[0].AddAnnotation($"Multiple score documents are declared in the archive. Imported '{entry.FullName}' only.");
+                    return imported;
+                }
+
+                scores.AddRange(imported);
+                foundDeclaredScore |= isDeclared;
             }
             catch (InvalidDataException ex)
             {
                 firstProblem ??= ex;
+                if (isDeclared) unreadableRoots.Add(entry.FullName);
             }
+        }
+
+        if (scores.Count > 0)
+        {
+            var unavailable = missingRoots.Concat(unreadableRoots).ToArray();
+            if (unavailable.Length > 0)
+            {
+                var names = string.Join(", ", unavailable.Take(3).Select(name => $"'{name}'"));
+                var warning = $"Could not read {unavailable.Length} declared score document(s): {names}.";
+                foreach (var score in scores) score.AddAnnotation(warning);
+            }
+            return scores;
         }
 
         var message = firstProblem is null
