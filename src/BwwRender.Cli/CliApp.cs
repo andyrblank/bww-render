@@ -10,7 +10,7 @@ public static class CliApp
     public const int Success = 0, Failure = 1, Usage = 2;
 
     public const string HelpText = """
-        bww-render: engrave and check Bagpipe Music Writer (.bww) files.
+        bww-render: import scores and engrave or check Bagpipe Music Writer (.bww) files.
 
         Usage:
           bww-render render <file|folder> -o <dir> [options]
@@ -28,6 +28,8 @@ public static class CliApp
           bww-render letters <file> [--json]
               Prints the note names of every bar (G = Low G, A = Low A, HG/HA = High G/A, DT = D throw, DS = D strike).
               --json writes one JSON document (the letters per staff and bar) instead of text.
+          bww-render import <score.musicxml|score.mxl|score.cepx> -o <dir> [--allow-piobaireachd] [--all-scores]
+              Converts a score into one draft .bww file per part. Writes conversion and bar-check warnings to stderr.
           bww-render tokens [--catalog <dir>] [--out <file>]
               Writes the token tables of the BWW format spec (default docs/bww-tokens.json). --catalog <dir> counts how often
               each embellishment is used in the .bww files under it; without it the counts already in the file are kept.
@@ -59,6 +61,7 @@ public static class CliApp
                 "render" => await RenderCommand.RunAsync(RenderCommand.Parse(args[1..]), output, error, ct),
                 "check" => CheckCommand.Run(CheckCommand.Parse(args[1..]), output),
                 "letters" => LettersCommand.Run(LettersCommand.Parse(args[1..]), output),
+                "import" => ImportCommand.Run(ImportCommand.Parse(args[1..]), output, error, ct),
                 "tokens" => TokensCommand.Run(TokensCommand.Parse(args[1..]), output, error),
                 "coverage" => await CoverageCommand.RunAsync(CoverageCommand.Parse(args[1..]), output, error, ct),
                 _ => throw new UsageException($"Unknown command '{args[0]}'."),
