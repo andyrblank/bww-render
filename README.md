@@ -218,6 +218,63 @@ The shared sheet recipe is in the library too:
 `EngraverVersion.Current` changes whenever the engraved output would; an application that caches engraved files can
 store it and engrave again when it changes.
 
+### Multi-part BWWM
+
+Version 1 `.bwwm` is XML holding one complete ordinary BWW text per part. For example:
+
+```xml
+<bwwm version="1">
+  <header>
+    <part id="melody" name="Melody" description="Lead pipes" order="1" />
+    <part id="harmony" name="Harmony" order="2" />
+  </header>
+  <blocks>
+    <block part="harmony"><![CDATA[Bagpipe Reader:1.0
+MIDINoteMappings,(54,56,58,59,61,63,64,66,68,56,58,60,61,63,65,66,68,70,55,57,59,60,62,64,65,67,69)
+FrequencyMappings,(370,415,466,494,554,622,659,740,831,415,466,523,554,622,699,740,831,932,392,440,494,523,587,659,699,784,880)
+InstrumentMappings,(71,71,45,33,1000,60,70)
+GracenoteDurations,(20,40,30,50,100,200,800,1200,250,250,250,500,200)
+FontSizes,(90,100,88,80,250)
+TuneFormat,(1,0,M,L,500,500,500,500,P,0,0)
+"Example",(T,C,0,0,Times New Roman,18,700,0,0,18,0,0,0)
+& 2_4 C_4 D_4 !t
+]]></block>
+    <block part="melody"><![CDATA[Bagpipe Reader:1.0
+MIDINoteMappings,(54,56,58,59,61,63,64,66,68,56,58,60,61,63,65,66,68,70,55,57,59,60,62,64,65,67,69)
+FrequencyMappings,(370,415,466,494,554,622,659,740,831,415,466,523,554,622,699,740,831,932,392,440,494,523,587,659,699,784,880)
+InstrumentMappings,(71,71,45,33,1000,60,70)
+GracenoteDurations,(20,40,30,50,100,200,800,1200,250,250,250,500,200)
+FontSizes,(90,100,88,80,250)
+TuneFormat,(1,0,M,L,500,500,500,500,P,0,0)
+"Example",(T,C,0,0,Times New Roman,18,700,0,0,18,0,0,0)
+& 2_4 LA_4 B_4 !t
+]]></block>
+  </blocks>
+</bwwm>
+```
+
+Each header `part` needs a non-empty, case-sensitive stable `id` and `name`, and a unique positive integer `order`.
+`description` is optional. Order values need not be consecutive; ascending `order`, not the sequence of either XML
+elements or blocks, determines the returned order. Each definition must have exactly one non-empty `block` whose
+`part` matches its ID; blocks cannot refer to undefined parts. BWW is text, normally CDATA (split CDATA sections if
+the text contains `]]>`). XML normalizes literal line endings to LF; encode carriage returns as `&#13;` outside
+CDATA if they must be retained. DTDs are not accepted.
+
+```csharp
+var arrangement = BwwmReader.Read(File.ReadAllText("arrangement.bwwm"));
+foreach (var part in arrangement.Parts) // header order
+{
+    var tune = part.Parsed.Tune;
+    var diagnostics = part.Parsed.Diagnostics; // ordinary BWW parser diagnostics
+}
+File.WriteAllText("melody.bww", arrangement.ExportPart("melody"));
+```
+
+`BwwmReader.Read` throws `InvalidDataException` for malformed XML or invalid BWWM structure. Each part exposes `Id`,
+`Name`, `Description`, `Order`, `Bww` and `Parsed` (`BwwParseResult`). BWW diagnostics remain on the part rather than
+rejecting the document, just as with standalone parsing. `ExportPart` returns the XML-decoded BWW text and throws
+`KeyNotFoundException` for an unknown ID. Standalone `.bww` reading and the CLI are unchanged.
+
 ## Building and testing
 
 ```
