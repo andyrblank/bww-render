@@ -30,6 +30,7 @@ public class EngraverVersionTests
         // The birl mark (D23): a small "birl" verse above the letter after brl, abr, gbr or tbr. The fixtures had no birl, so
         // bww/birls.bww was added (it also changes what the old version would fingerprint to; old rows are history).
         ["2026-12-02"] = "6725d9030960f981",
+        ["2026-12-05"] = "fd34dcd18510b8f1",
     };
 
     internal static IEnumerable<string> FingerprintFixtures() =>

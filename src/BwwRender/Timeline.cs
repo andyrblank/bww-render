@@ -23,8 +23,8 @@ public sealed record TimelineResult(IReadOnlyList<TimelineEvent> Events, double 
 public static class Timeline
 {
     /// <summary>
-    /// Expands repeats and endings: a repeat plays its section twice, and the second time first-ending bars are
-    /// skipped. A repeat end with no repeat start goes back to the beginning.
+    /// Expands repeats and endings: a repeat plays its section twice, with first- and second-ending bars played
+    /// on their respective passes. A repeat end with no repeat start goes back to the beginning.
     /// </summary>
     public static TimelineResult Build(BwwTune tune)
     {
@@ -94,6 +94,16 @@ public static class Timeline
             order.Add(i);
             if (m.RightBar == RightBar.RepeatEnd && done.Add(i))
             {
+                // Some scores put the repeat sign at the end of the second ending. Use the sign to
+                // jump back on the first pass, but leave that ending's bars for the second pass.
+                if (!secondTime && m.Ending == 2)
+                {
+                    while (order.Count > 0 && order[^1] >= repeatStart && ms[order[^1]].Ending == 2)
+                    {
+                        order.RemoveAt(order.Count - 1);
+                    }
+                }
+
                 i = repeatStart;
                 secondTime = true;
                 jumped = true;

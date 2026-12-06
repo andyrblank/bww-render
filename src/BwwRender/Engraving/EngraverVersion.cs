@@ -8,7 +8,7 @@ namespace BwwRender.Engraving;
 /// </summary>
 public static class EngraverVersion
 {
-    public const string Current = "2026-12-02";
+    public const string Current = "2026-12-05";
 
     /// <summary>The Verovio release the engraver is built against (<c>native/build-verovio.sh</c> builds this version).</summary>
     public const string Verovio = "6.4.1";

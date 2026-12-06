@@ -115,6 +115,15 @@ public class TimelineTests
     }
 
     [Fact]
+    public void A_repeat_barline_at_the_end_of_the_second_ending_still_plays_one_ending_per_pass()
+    {
+        var tune = BwwParser.Parse(File.ReadAllText(TestPaths.Fixture("crosscheck", "repeat-after-second-ending.bww"))).Tune;
+        var timeline = Timeline.Build(tune);
+        Assert.Equal([1, 2, 1, 3, 4, 5, 4, 6, 7], timeline.Bars);
+        Assert.Equal(27, timeline.TotalBeats);
+    }
+
+    [Fact]
     public void Repeat_without_endings_plays_part_one_twice()
     {
         // pickup 0.5, part one (3 + 3 + 3 + 2.5) twice, part two 0.5 + 3 + 3 + 3 + 2.5.

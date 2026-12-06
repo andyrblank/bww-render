@@ -41,6 +41,7 @@ public class BwwRealWorldTests(ITestOutputHelper output)
         ["crosscheck/piobaireachd-test.bww"] = (6, 24, "10C1B20205C4033D"),
         ["spec/jig-6-8.bww"] = (4, 16, "E0689908FE93D886"),
         ["spec/march-2-4.bww"] = (4, 10, "898DD1A0539E3E59"),
+        ["crosscheck/repeat-after-second-ending.bww"] = (7, 14, "395FBF11E259D80D"),
         ["spec/slow-air-3-4.bww"] = (4, 9, "716AE9A4ECBDEA7C"),
     };
 
