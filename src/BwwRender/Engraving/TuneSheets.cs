@@ -18,9 +18,37 @@ public sealed record EngravedTune(
     string DesktopSvg, string PhoneSvg, IReadOnlyList<string> PrintLetters, IReadOnlyList<string> PrintPlain,
     TimelineResult Timeline, string Log);
 
+/// <summary>Score pages and the engraver's log.</summary>
+public sealed record EngravedScore(
+    string DesktopSvg, string PhoneSvg, IReadOnlyList<string> PrintLetters, IReadOnlyList<string> PrintPlain, string Log);
+
 /// <summary>The sheet recipe: which MEI and layouts make a tune's web and print sheets.</summary>
 public static class TuneSheets
 {
+    /// <summary>The score's lettered, reflowed and plain layouts in one engraver request.</summary>
+    public static SheetLayouts ScoreLayouts(IReadOnlyList<MeiScorePart> parts)
+    {
+        var withBreaks = MeiWriter.WriteScore(parts, new MeiOptions { Letters = true, EncodedBreaks = true, Header = true });
+        var reflowed = MeiWriter.WriteScore(parts, new MeiOptions { Letters = true, EncodedBreaks = false, Header = true });
+        var plain = MeiWriter.WriteScore(parts, new MeiOptions { Letters = false, EncodedBreaks = true, Header = true });
+        return new SheetLayouts(withBreaks,
+        [
+            MusicLayouts.ScoreDesktopLayout(),
+            MusicLayouts.ScorePrintLayout(),
+            MusicLayouts.ScorePhoneLayout() with { Mei = reflowed },
+            MusicLayouts.ScorePrintLayout() with { Name = MusicLayouts.PrintPlain, Mei = plain },
+        ]);
+    }
+
+    /// <summary>Engraves score pages in one call. Screen layouts must each fit one page.</summary>
+    public static async Task<EngravedScore> EngraveScoreAsync(IReadOnlyList<MeiScorePart> parts, IEngraver engraver, CancellationToken ct = default)
+    {
+        var sheets = ScoreLayouts(parts);
+        var result = await engraver.EngraveAsync(sheets.Mei, sheets.Layouts, ct).ConfigureAwait(false);
+        return new EngravedScore(OnePage(result, MusicLayouts.Desktop), OnePage(result, MusicLayouts.Phone),
+            result.Pages[MusicLayouts.Print], result.Pages[MusicLayouts.PrintPlain], result.Log);
+    }
+
     /// <summary>
     /// The four layouts for a tune, in the order desktop, print, phone, print-plain. Desktop and print engrave the main
     /// MEI (letters, encoded breaks, header); phone carries MEI with letters reflowed (no encoded breaks); print-plain

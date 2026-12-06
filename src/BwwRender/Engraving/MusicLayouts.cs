@@ -18,6 +18,21 @@ public static class MusicLayouts
     /// <summary>US Letter pages with the title header (2159 x 2794 tenths of a millimetre); otherwise as <see cref="PrintLayout"/>.</summary>
     public static EngraveLayout LetterLayout() => Paper(2159, 2794);
 
+    /// <summary>Screen and print layouts with space for letters between score staves.</summary>
+    public static EngraveLayout ScoreDesktopLayout() => Score(DesktopLayout());
+    public static EngraveLayout ScorePhoneLayout() => Score(PhoneLayout());
+    public static EngraveLayout ScorePrintLayout() => Score(PrintLayout());
+
+    private static EngraveLayout Score(EngraveLayout layout)
+    {
+        var options = new Dictionary<string, object>(layout.Options)
+        {
+            ["spacingStaff"] = 16,
+            ["spacingSystem"] = 18,
+        };
+        return layout with { Options = options };
+    }
+
     private static EngraveLayout Paper(int pageWidth, int pageHeight) => new(Print, new Dictionary<string, object>
     {
         ["pageWidth"] = pageWidth,

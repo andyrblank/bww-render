@@ -16,6 +16,9 @@ public sealed record MeiOptions
     public bool Header { get; init; } = true;
 }
 
+/// <summary>One BWWM part and the stable numeric source ID used by the player.</summary>
+public sealed record MeiScorePart(long SourceId, BwwmPart Part);
+
 /// <summary>Writes a <see cref="BwwTune"/> as MEI 5 for Verovio. All text goes through XmlWriter, so it is escaped.</summary>
 public static class MeiWriter
 {
@@ -49,8 +52,47 @@ public static class MeiWriter
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    private sealed class Emitter(XmlWriter w, BwwTune tune, MeiOptions options)
+    /// <summary>Writes aligned BWWM parts as a score, with note IDs prefixed by <c>s{sourceId}</c>.</summary>
+    /// <exception cref="ArgumentException">Parts have duplicate or invalid source IDs or incompatible written bars.</exception>
+    public static string WriteScore(IReadOnlyList<MeiScorePart> parts, MeiOptions? options = null)
     {
+        ArgumentNullException.ThrowIfNull(parts);
+        if (parts.Count == 0 || parts.Any(p => p is null || p.Part is null || p.SourceId <= 0) ||
+            parts.Select(p => p.SourceId).Distinct().Count() != parts.Count)
+            throw new ArgumentException("A score needs parts with distinct positive source IDs.", nameof(parts));
+
+        var first = parts[0].Part.Parsed.Tune;
+        if (first.Measures.Count == 0)
+            throw new ArgumentException("A score needs at least one written bar.", nameof(parts));
+        foreach (var part in parts.Skip(1))
+        {
+            var other = part.Part.Parsed.Tune;
+            if (first.Measures.Count != other.Measures.Count)
+                throw new ArgumentException($"Part '{part.Part.Name}' has a different number of written bars.", nameof(parts));
+            var firstMeter = first.Meter;
+            var otherMeter = other.Meter;
+            for (var i = 0; i < first.Measures.Count; i++)
+            {
+                var a = first.Measures[i];
+                var b = other.Measures[i];
+                firstMeter = a.Meter ?? firstMeter;
+                otherMeter = b.Meter ?? otherMeter;
+                if (firstMeter != otherMeter || Math.Abs(a.Beats - b.Beats) > 1e-8 ||
+                    a.LeftBar != b.LeftBar || a.RightBar != b.RightBar || a.Ending != b.Ending ||
+                    a.EndingLabel != b.EndingLabel || a.Bracket != b.Bracket)
+                    throw new ArgumentException($"Part '{part.Part.Name}' differs at written bar {i + 1}.", nameof(parts));
+            }
+        }
+
+        using var stream = new MemoryStream();
+        using (var w = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = true }))
+            new Emitter(w, first, options ?? new MeiOptions(), parts).Write();
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private sealed class Emitter(XmlWriter w, BwwTune tune, MeiOptions options, IReadOnlyList<MeiScorePart>? scoreParts = null, string idPrefix = "", int staffNumber = 1)
+    {
+        private BwwTune Tune => tune;
         // Open <beam>/<tuplet> elements, innermost last.
         private readonly List<string> _open = [];
 
@@ -114,11 +156,6 @@ public static class MeiWriter
 
         private void WriteScoreDef()
         {
-            _meter = tune.Meter;
-            _meterSymbol = tune.Measures.FirstOrDefault(m => m.Meter is not null) is { } first && first.Meter == tune.Meter
-                ? first.MeterSymbol
-                : null;
-
             Start("scoreDef");
             w.WriteAttributeString("mnum.visible", "false");
             if (options.Header)
@@ -127,9 +164,39 @@ public static class MeiWriter
             }
 
             Start("staffGrp");
+            if (scoreParts is not null)
+            {
+                w.WriteAttributeString("symbol", "bracket");
+                for (var i = 0; i < scoreParts.Count; i++)
+                {
+                    var part = scoreParts[i];
+                    var emitter = new Emitter(w, part.Part.Parsed.Tune, options, idPrefix: Prefix(part.SourceId), staffNumber: i + 1);
+                    emitter.WriteStaffDef(string.IsNullOrWhiteSpace(part.Part.Description) ? part.Part.Name : part.Part.Description);
+                }
+            }
+            else
+            {
+                WriteStaffDef(null);
+            }
+            End(); // staffGrp
+            End(); // scoreDef
+        }
+
+        private void InitMeter()
+        {
+            _meter = tune.Meter;
+            _meterSymbol = tune.Measures.FirstOrDefault(m => m.Meter is not null) is { } first && first.Meter == tune.Meter
+                ? first.MeterSymbol
+                : null;
+        }
+
+        private void WriteStaffDef(string? label)
+        {
+            InitMeter();
             Start("staffDef");
-            w.WriteAttributeString("n", "1");
+            w.WriteAttributeString("n", staffNumber.ToString(CultureInfo.InvariantCulture));
             w.WriteAttributeString("lines", "5");
+            if (label is not null) w.WriteAttributeString("label", XmlText.Clean(label));
             Start("clef");
             w.WriteAttributeString("shape", "G");
             w.WriteAttributeString("line", "2");
@@ -139,8 +206,6 @@ public static class MeiWriter
             End();
             WriteMeterSig();
             End(); // staffDef
-            End(); // staffGrp
-            End(); // scoreDef
         }
 
         private void WriteMeterSig()
@@ -216,11 +281,16 @@ public static class MeiWriter
 
         private void WriteMeasures()
         {
+            var emitters = scoreParts?.Select((part, i) =>
+                new Emitter(w, part.Part.Parsed.Tune, options, idPrefix: Prefix(part.SourceId), staffNumber: i + 1)).ToArray();
+            if (emitters is not null)
+                foreach (var emitter in emitters) emitter.InitMeter();
             // A bar under an ending, or else under a singling/doubling/bis/intro bracket, goes in an <ending>; Verovio draws
             // both as a labelled bracket. Where the two overlap, the ending is drawn (it decides what plays).
             string? openEnding = null;
-            foreach (var m in tune.Measures)
+            for (var index = 0; index < tune.Measures.Count; index++)
             {
+                var m = tune.Measures[index];
                 // The label is part of the key, so '23 next to '224 (both ending 2) are two brackets.
                 var (n, label) = m.Ending is { } number
                     ? (number.ToString(CultureInfo.InvariantCulture), m.EndingLabel ?? number + ".")
@@ -245,7 +315,7 @@ public static class MeiWriter
                     openEnding = key;
                 }
 
-                WriteMeasure(m);
+                WriteMeasure(m, emitters, index);
                 if (options.EncodedBreaks && m.SystemBreakAfter)
                 {
                     Start("sb");
@@ -259,7 +329,7 @@ public static class MeiWriter
             }
         }
 
-        private void WriteMeasure(BwwMeasure m)
+        private void WriteMeasure(BwwMeasure m, Emitter[]? emitters, int index)
         {
             Start("measure");
             w.WriteAttributeString("n", m.Number.ToString(CultureInfo.InvariantCulture));
@@ -280,8 +350,24 @@ public static class MeiWriter
                 w.WriteAttributeString("right", right);
             }
 
+            if (emitters is null)
+            {
+                WriteStaff(m);
+                WriteControls(m);
+            }
+            else
+            {
+                foreach (var emitter in emitters) emitter.WriteStaff(emitter.Tune.Measures[index]);
+                foreach (var emitter in emitters) emitter.WriteControls(emitter.Tune.Measures[index]);
+            }
+
+            End(); // measure
+        }
+
+        private void WriteStaff(BwwMeasure m)
+        {
             Start("staff");
-            w.WriteAttributeString("n", "1");
+            w.WriteAttributeString("n", staffNumber.ToString(CultureInfo.InvariantCulture));
             Start("layer");
             w.WriteAttributeString("n", "1");
             WriteMeterChange(m);
@@ -300,11 +386,15 @@ public static class MeiWriter
 
             End(); // layer
             End(); // staff
+        }
+
+        private void WriteControls(BwwMeasure m)
+        {
             foreach (var n in m.Notes.Where(n => n.SlurTo is not null))
             {
                 Start("slur");
-                w.WriteAttributeString("startid", "#" + n.Id);
-                w.WriteAttributeString("endid", "#" + n.SlurTo);
+                w.WriteAttributeString("startid", "#" + idPrefix + n.Id);
+                w.WriteAttributeString("endid", "#" + idPrefix + n.SlurTo);
                 End();
             }
 
@@ -312,8 +402,6 @@ public static class MeiWriter
             {
                 WriteDirection(m, d);
             }
-
-            End(); // measure
         }
 
         private static readonly Dictionary<string, string> DirectionText = new(StringComparer.Ordinal)
@@ -346,11 +434,12 @@ public static class MeiWriter
 
             if (m.Notes.Count > 0)
             {
-                w.WriteAttributeString("startid", "#" + m.Notes[Math.Min(d.NoteIndex, m.Notes.Count - 1)].Id);
+                w.WriteAttributeString("startid", "#" + idPrefix + m.Notes[Math.Min(d.NoteIndex, m.Notes.Count - 1)].Id);
             }
             else
             {
                 w.WriteAttributeString("tstamp", "1");
+                if (idPrefix.Length > 0) w.WriteAttributeString("staff", staffNumber.ToString(CultureInfo.InvariantCulture));
             }
 
             w.WriteAttributeString("place", d.Kind == "abbrev" ? "below" : "above");
@@ -422,7 +511,7 @@ public static class MeiWriter
 
             var (pname, oct) = Pitches[n.Pitch];
             Start("note");
-            w.WriteAttributeString("id", XmlNs, n.Id);
+            w.WriteAttributeString("id", XmlNs, idPrefix + n.Id);
             w.WriteAttributeString("pname", pname);
             w.WriteAttributeString("oct", oct.ToString(CultureInfo.InvariantCulture));
             w.WriteAttributeString("dur", n.Duration.ToString(CultureInfo.InvariantCulture));
@@ -497,7 +586,7 @@ public static class MeiWriter
             {
                 var (pname, oct) = Pitches[n.Graces[i]];
                 Start("note");
-                w.WriteAttributeString("id", XmlNs, $"{n.Id}g{i}");
+                w.WriteAttributeString("id", XmlNs, $"{idPrefix}{n.Id}g{i}");
                 w.WriteAttributeString("pname", pname);
                 w.WriteAttributeString("oct", oct.ToString(CultureInfo.InvariantCulture));
                 w.WriteAttributeString("dur", "32");
@@ -586,4 +675,6 @@ public static class MeiWriter
 
         private void End() => w.WriteEndElement();
     }
+
+    private static string Prefix(long sourceId) => "s" + sourceId.ToString(CultureInfo.InvariantCulture);
 }

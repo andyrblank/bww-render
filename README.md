@@ -220,7 +220,9 @@ store it and engrave again when it changes.
 
 ### Multi-part BWWM
 
-Version 1 `.bwwm` is XML holding one complete ordinary BWW text per part. For example:
+Version 1 `.bwwm` is XML holding one complete ordinary BWW text per part. The [BWWM v1 format documentation](docs/bwwm-format.md)
+describes the implemented structure, ordering, validation, XML text and line-ending behavior, diagnostics, and export.
+For example:
 
 ```xml
 <bwwm version="1">
