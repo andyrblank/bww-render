@@ -21,10 +21,31 @@
     <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
     <StackTraceSupport>false</StackTraceSupport>
     <WasmEmitSymbolMap>false</WasmEmitSymbolMap>
+    <ClientProjectDir>$(MSBuildProjectDirectory)\..\..</ClientProjectDir>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\BwwRender\BwwRender.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <BrowserTypeScript Include="Client\**\*.ts" />
+    <Watch Include="@(BrowserTypeScript)" />
+  </ItemGroup>
+
+  <Target Name="RestoreBrowserCompiler"
+          Condition="'$(BuildTypeScript)' != 'false' And '$(DesignTimeBuild)' != 'true'"
+          Inputs="$(ClientProjectDir)\package.json"
+          Outputs="$(ClientProjectDir)\node_modules\typescript\bin\tsc">
+    <Exec Command="npm install --no-audit --no-fund" WorkingDirectory="$(ClientProjectDir)" />
+  </Target>
+
+  <Target Name="CompileBrowserTypeScript" BeforeTargets="AssignTargetPaths;PrepareForBuild"
+          DependsOnTargets="RestoreBrowserCompiler"
+          Condition="'$(BuildTypeScript)' != 'false' And '$(DesignTimeBuild)' != 'true'"
+          Inputs="@(BrowserTypeScript);$(ClientProjectDir)\tsconfig.browser.json"
+          Outputs="wwwroot\bww-render.js;wwwroot\bww-render.d.ts">
+    <Exec Command="npm run build:browser" WorkingDirectory="$(ClientProjectDir)" />
+  </Target>
 
 </Project>

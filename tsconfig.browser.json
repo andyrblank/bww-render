@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "strict": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM"],
+    "types": [],
+    "declaration": true,
+    "rootDir": "src/BwwRender.Browser/Client",
+    "outDir": "src/BwwRender.Browser/wwwroot",
+    "noEmitOnError": true
+  },
+  "include": [
+    "src/BwwRender.Browser/Client/**/*.ts"
+  ]
+}

@@ -25,3 +25,7 @@ COVERAGE.md
 
 # Native Verovio builds (native/build-verovio.sh)
 native/out/
+
+# TypeScript compiler
+node_modules/
+
