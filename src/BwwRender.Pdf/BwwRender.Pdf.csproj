@@ -9,8 +9,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\BwwRender\BwwRender.csproj" />
-    <PackageReference Include="Svg.Skia" Version="5.2.3" />
-    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.148.0" />
+    <PackageReference Include="Svg.Skia" Version="5.2.5" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.159.0" />
   </ItemGroup>
 
   <ItemGroup>
