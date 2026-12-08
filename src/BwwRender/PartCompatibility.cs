@@ -76,8 +76,9 @@ public static class PartAlignment
 /// <summary>One written bar's timing and repeat structure.</summary>
 public sealed record PartBarShape(string Meter, double Beats, bool RepeatStart, bool RepeatEnd, int? Ending);
 
-/// <summary>The playing length and written layout of one BWW source.</summary>
-public sealed record PartShape(double TotalBeats, string Meters, IReadOnlyList<PartBarShape> Bars)
+/// <summary>The playing length and written layout of one BWW source. <paramref name="Played"/> is the written bar numbers
+/// (1-based) in playing order; null means the bars are played once each, as written.</summary>
+public sealed record PartShape(double TotalBeats, string Meters, IReadOnlyList<PartBarShape> Bars, IReadOnlyList<int>? Played = null)
 {
     public static PartShape FromTune(BwwTune tune)
     {
@@ -96,15 +97,23 @@ public sealed record PartShape(double TotalBeats, string Meters, IReadOnlyList<P
         }
 
         var metersText = string.Join(",", tune.Meters.Select(m => m.ToString()));
-        return new PartShape(Timeline.Build(tune).TotalBeats, metersText, bars);
+        var timeline = Timeline.Build(tune);
+        return new PartShape(timeline.TotalBeats, metersText, bars, timeline.Bars);
     }
 
     public AlignmentSource Alignment => new(TotalBeats, Meters);
+
+    /// <summary>The written bar numbers in playing order.</summary>
+    public IReadOnlyList<int> PlayingOrder => Played ?? Enumerable.Range(1, Bars.Count).ToArray();
 }
 
-public sealed record PartCompatibilityResult(bool PlaysTogether, bool Stacks, string? Reason);
+/// <summary>
+/// Whether two parts play together and stack on one score. <paramref name="Unrolled"/> is true when they stack only with
+/// every part's repeats written out (their written bars differ, but the bars line up one for one as played).
+/// </summary>
+public sealed record PartCompatibilityResult(bool PlaysTogether, bool Stacks, string? Reason, bool Unrolled = false);
 
-/// <summary>Checks play-along alignment and whether written bars can share a stacked score.</summary>
+/// <summary>Checks play-along alignment and whether the bars can share a stacked score.</summary>
 public static class PartCompatibility
 {
     private const double Tolerance = 0.001;
@@ -112,6 +121,11 @@ public static class PartCompatibility
     public static PartCompatibilityResult Check(string referenceName, BwwTune reference, string candidateName, BwwTune candidate) =>
         Check(referenceName, [PartShape.FromTune(reference)], candidateName, [PartShape.FromTune(candidate)]);
 
+    /// <summary>
+    /// Parts stack as written when each pair of sources has the same bars (meter and length) played in the same order;
+    /// the repeat marks themselves may differ, so a repeat start that nothing repeats back to does not matter. Otherwise
+    /// they stack unrolled when the bars as played line up one for one.
+    /// </summary>
     public static PartCompatibilityResult Check(
         string referenceName, IReadOnlyList<PartShape> reference,
         string candidateName, IReadOnlyList<PartShape> candidate)
@@ -124,48 +138,66 @@ public static class PartCompatibility
             candidateName, candidate.Select(s => s.Alignment).ToArray());
         if (!alignment.Aligned) return new(false, false, alignment.Reason);
 
+        var unrolled = false;
         for (var tuneIndex = 0; tuneIndex < reference.Count; tuneIndex++)
         {
-            var mine = reference[tuneIndex];
-            var theirs = candidate[tuneIndex];
-            if (mine.Bars.Count != theirs.Bars.Count)
-            {
-                if (WritesRepeatOut(mine, theirs))
-                    return new(true, false, $"{candidateName} writes the repeat out in tune {tuneIndex + 1}");
-                if (WritesRepeatOut(theirs, mine))
-                    return new(true, false, $"{referenceName} writes the repeat out in tune {tuneIndex + 1}");
-                return new(true, false,
-                    $"{candidateName} has {theirs.Bars.Count} bars in tune {tuneIndex + 1}, {referenceName} has {mine.Bars.Count}");
-            }
-
-            if (mine.Bars.Count == 0) continue;
-
-            if (Math.Abs(mine.Bars[0].Beats - theirs.Bars[0].Beats) > Tolerance
-                && (IsPickup(mine.Bars[0]) || IsPickup(theirs.Bars[0])))
-            {
-                return new(true, false, $"{candidateName} has a different pickup in tune {tuneIndex + 1}");
-            }
-
-            for (var barIndex = 0; barIndex < mine.Bars.Count; barIndex++)
-            {
-                var refBar = mine.Bars[barIndex];
-                var candidateBar = theirs.Bars[barIndex];
-                if (refBar.Meter != candidateBar.Meter)
-                    return new(true, false,
-                        $"Bar {barIndex + 1} is {candidateBar.Meter} in {candidateName} and {refBar.Meter} in {referenceName}");
-                if (Math.Abs(refBar.Beats - candidateBar.Beats) > Tolerance)
-                    return new(true, false,
-                        $"Bar {barIndex + 1} has different lengths in {candidateName} and {referenceName} in tune {tuneIndex + 1}");
-                if (refBar.RepeatStart != candidateBar.RepeatStart || refBar.RepeatEnd != candidateBar.RepeatEnd
-                    || refBar.Ending != candidateBar.Ending)
-                {
-                    return new(true, false,
-                        $"Bar {barIndex + 1} has different repeat or ending marks in {candidateName} and {referenceName} in tune {tuneIndex + 1}");
-                }
-            }
+            var written = WrittenDifference(referenceName, reference[tuneIndex], candidateName, candidate[tuneIndex], tuneIndex + 1);
+            if (written is null) continue;
+            if (!SameBarsAsPlayed(reference[tuneIndex], candidate[tuneIndex])) return new(true, false, written);
+            unrolled = true;
         }
 
-        return new(true, true, null);
+        return new(true, true, null, unrolled);
+    }
+
+    /// <summary>Why the two sources cannot share their written bars, or null when they can.</summary>
+    private static string? WrittenDifference(string referenceName, PartShape mine, string candidateName, PartShape theirs, int tune)
+    {
+        if (mine.Bars.Count != theirs.Bars.Count)
+        {
+            if (WritesRepeatOut(mine, theirs)) return $"{candidateName} writes the repeat out in tune {tune}";
+            if (WritesRepeatOut(theirs, mine)) return $"{referenceName} writes the repeat out in tune {tune}";
+            return $"{candidateName} has {theirs.Bars.Count} bars in tune {tune}, {referenceName} has {mine.Bars.Count}";
+        }
+
+        if (mine.Bars.Count == 0) return null;
+
+        if (Math.Abs(mine.Bars[0].Beats - theirs.Bars[0].Beats) > Tolerance
+            && (IsPickup(mine.Bars[0]) || IsPickup(theirs.Bars[0])))
+        {
+            return $"{candidateName} has a different pickup in tune {tune}";
+        }
+
+        for (var barIndex = 0; barIndex < mine.Bars.Count; barIndex++)
+        {
+            var refBar = mine.Bars[barIndex];
+            var candidateBar = theirs.Bars[barIndex];
+            if (refBar.Meter != candidateBar.Meter)
+                return $"Bar {barIndex + 1} is {candidateBar.Meter} in {candidateName} and {refBar.Meter} in {referenceName}";
+            if (Math.Abs(refBar.Beats - candidateBar.Beats) > Tolerance)
+                return $"Bar {barIndex + 1} has different lengths in {candidateName} and {referenceName} in tune {tune}";
+        }
+
+        return mine.PlayingOrder.SequenceEqual(theirs.PlayingOrder)
+            ? null
+            : $"{candidateName} and {referenceName} repeat different bars in tune {tune}";
+    }
+
+    /// <summary>True when the bars as played have the same meters and lengths, one for one.</summary>
+    private static bool SameBarsAsPlayed(PartShape mine, PartShape theirs)
+    {
+        var a = mine.PlayingOrder;
+        var b = theirs.PlayingOrder;
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (a[i] < 1 || a[i] > mine.Bars.Count || b[i] < 1 || b[i] > theirs.Bars.Count) return false;
+            var x = mine.Bars[a[i] - 1];
+            var y = theirs.Bars[b[i] - 1];
+            if (x.Meter != y.Meter || Math.Abs(x.Beats - y.Beats) > Tolerance) return false;
+        }
+
+        return true;
     }
 
     private static bool WritesRepeatOut(PartShape repeated, PartShape written)

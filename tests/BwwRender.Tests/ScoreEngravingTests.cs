@@ -56,6 +56,48 @@ public class ScoreEngravingTests
     }
 
     [Fact]
+    public void A_repeat_start_nothing_repeats_back_to_does_not_stop_the_score()
+    {
+        var parts = new[]
+        {
+            Part(1, "melody", "& 2_4 C_4 D_4 ! E_4 F_4 !I"),
+            Part(2, "thirds", "& 2_4 I! E_4 F_4 ! HG_4 HA_4 !I"),
+        };
+
+        var doc = XDocument.Parse(MeiWriter.WriteScore(parts));
+
+        Assert.Equal(2, doc.Descendants(Mei + "measure").Count());
+        Assert.Contains(doc.Descendants(Mei + "note"), n => (string?)n.Attribute(XNamespace.Xml + "id") == "s2n1");
+    }
+
+    [Fact]
+    public void Parts_that_line_up_only_as_played_are_stacked_with_the_repeats_written_out()
+    {
+        var parts = new[]
+        {
+            Part(12, "melody", "& 2_4 I!'' LA_4 LA_4 ! D_4 D_4 ''!I"),
+            Part(34, "seconds", "& 2_4 C_4 C_4 ! E_4 E_4 ! F_4 F_4 ! HG_4 HG_4 !I"),
+        };
+
+        var doc = XDocument.Parse(MeiWriter.WriteScore(parts));
+
+        var bars = doc.Descendants(Mei + "measure").ToArray();
+        Assert.Equal(4, bars.Length);
+        Assert.DoesNotContain(bars, bar => (string?)bar.Attribute("left") == "rptstart" || (string?)bar.Attribute("right") == "rptend");
+        var ids = doc.Descendants(Mei + "note").Select(n => (string)n.Attribute(XNamespace.Xml + "id")!).ToArray();
+        Assert.Equal(ids.Length, ids.Distinct().Count());
+        foreach (var part in parts)
+        {
+            var seen = new Dictionary<string, int>();
+            foreach (var e in Timeline.Build(part.Part.Parsed.Tune).Events)
+            {
+                var pass = seen[e.Id] = seen.GetValueOrDefault(e.Id) + 1;
+                Assert.Contains($"s{part.SourceId}{e.Id}x{pass}", ids);
+            }
+        }
+    }
+
+    [Fact]
     public void Invalid_source_ids_are_refused()
     {
         var parts = Parts();

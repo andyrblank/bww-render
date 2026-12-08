@@ -61,14 +61,41 @@ public static class MeiWriter
             parts.Select(p => p.SourceId).Distinct().Count() != parts.Count)
             throw new ArgumentException("A score needs parts with distinct positive source IDs.", nameof(parts));
 
-        var first = parts[0].Part.Parsed.Tune;
-        if (first.Measures.Count == 0)
+        if (parts[0].Part.Parsed.Tune.Measures.Count == 0)
             throw new ArgumentException("A score needs at least one written bar.", nameof(parts));
+        if (ScoreProblem(parts) is { } written)
+        {
+            // The written bars differ, for example one part writes out a repeat that another part repeats. When the bars
+            // line up one for one as played, every part is stacked with its repeats written out.
+            var unrolled = parts.Select(p => p with
+            {
+                Part = p.Part with { Parsed = new BwwParseResult(RepeatUnroller.Unroll(p.Part.Parsed.Tune), p.Part.Parsed.Diagnostics) },
+            }).ToArray();
+            if (ScoreProblem(unrolled) is not null) throw new ArgumentException(written, nameof(parts));
+            parts = unrolled;
+        }
+
+        var first = parts[0].Part.Parsed.Tune;
+        using var stream = new MemoryStream();
+        using (var w = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = true }))
+            new Emitter(w, first, options ?? new MeiOptions(), parts).Write();
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>
+    /// Why the parts cannot share the first part's written bars, or null when they can: every part needs the same bars
+    /// (meter and length) played in the same order. The first part's repeat marks are drawn, so marks that do not change
+    /// what is played (a repeat start that nothing repeats back to) need not match.
+    /// </summary>
+    private static string? ScoreProblem(IReadOnlyList<MeiScorePart> parts)
+    {
+        var first = parts[0].Part.Parsed.Tune;
+        var firstOrder = Timeline.PlayingOrder(first.Measures);
         foreach (var part in parts.Skip(1))
         {
             var other = part.Part.Parsed.Tune;
             if (first.Measures.Count != other.Measures.Count)
-                throw new ArgumentException($"Part '{part.Part.Name}' has a different number of written bars.", nameof(parts));
+                return $"Part '{part.Part.Name}' has a different number of written bars.";
             var firstMeter = first.Meter;
             var otherMeter = other.Meter;
             for (var i = 0; i < first.Measures.Count; i++)
@@ -77,17 +104,15 @@ public static class MeiWriter
                 var b = other.Measures[i];
                 firstMeter = a.Meter ?? firstMeter;
                 otherMeter = b.Meter ?? otherMeter;
-                if (firstMeter != otherMeter || Math.Abs(a.Beats - b.Beats) > 1e-8 ||
-                    a.LeftBar != b.LeftBar || a.RightBar != b.RightBar || a.Ending != b.Ending ||
-                    a.EndingLabel != b.EndingLabel || a.Bracket != b.Bracket)
-                    throw new ArgumentException($"Part '{part.Part.Name}' differs at written bar {i + 1}.", nameof(parts));
+                if (firstMeter != otherMeter || Math.Abs(a.Beats - b.Beats) > 1e-8)
+                    return $"Part '{part.Part.Name}' differs at written bar {i + 1}.";
             }
+
+            if (!firstOrder.SequenceEqual(Timeline.PlayingOrder(other.Measures)))
+                return $"Part '{part.Part.Name}' repeats different bars.";
         }
 
-        using var stream = new MemoryStream();
-        using (var w = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = true }))
-            new Emitter(w, first, options ?? new MeiOptions(), parts).Write();
-        return Encoding.UTF8.GetString(stream.ToArray());
+        return null;
     }
 
     private sealed class Emitter(XmlWriter w, BwwTune tune, MeiOptions options, IReadOnlyList<MeiScorePart>? scoreParts = null, string idPrefix = "", int staffNumber = 1)

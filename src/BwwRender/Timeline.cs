@@ -64,7 +64,8 @@ public static class Timeline
         return new TimelineResult(events, beat, order.Select(i => tune.Measures[i].Number).ToList());
     }
 
-    private static List<int> PlayingOrder(IReadOnlyList<BwwMeasure> ms)
+    /// <summary>The indexes of <paramref name="ms"/> in the order they are played.</summary>
+    internal static List<int> PlayingOrder(IReadOnlyList<BwwMeasure> ms)
     {
         var order = new List<int>();
         var repeatStart = 0;
