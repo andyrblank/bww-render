@@ -16,6 +16,12 @@ loads as a separate native library, in a worker process of its own; see [NOTICE]
 The format itself is described in [bww-format-spec](https://github.com/andyrblank/bww-format-spec). The token tables
 in [`docs/bww-tokens.json`](docs/bww-tokens.json) are generated from this library's parser and published there too.
 
+## Here There Be Dragons
+
+This project was spun out of a sheet music organizer website built for a volunteer bagpipe band. The code was developed with the help of AI agents (Claude, GitHub Copilot, Codex, and Antigravity/Gemini) both to save time and as a learning experience in agent-assisted development. While the agents were guided with coding and test-driven development practices, there may still be bugs or rough edges.
+
+It is released as open source in the hope that it will be useful to others and improved by the community—issues and pull requests are welcome. It is provided as-is with no warranty (see [LICENSE](LICENSE)), so use at your own risk.
+
 ## In the browser
 
 `src/BwwRender.Browser` is the library compiled to WebAssembly plus `wwwroot/bww-render.js`, one ES module with everything a
